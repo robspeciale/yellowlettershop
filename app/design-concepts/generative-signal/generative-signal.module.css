@@ -1,0 +1,266 @@
+/* TEMPORARY — new-ui-001 concept exploration ("generative-signal").
+   Self-contained token system for this one route only. Deliberately does
+   NOT reuse app/globals.css's shadcn HSL variables or the #E0B431 brand
+   yellow — this concept commits to its own dark, ultraviolet "broadcast
+   signal" palette. See docs/temp/NEW_UI_RESEARCH_generative-signal.md. */
+
+.page {
+  /* Design-concept tokens, scoped to this subtree only. */
+  --gs-void: #0a0712;
+  --gs-ink: #150f22;
+  --gs-ink-raised: #1e1533;
+  --gs-hairline: rgba(245, 241, 250, 0.12);
+  --gs-hairline-strong: rgba(245, 241, 250, 0.22);
+  --gs-text: #f5f1fa;
+  --gs-text-muted: #a79ec2;
+  --gs-text-faint: #6f6690;
+  --gs-magenta: #ff3d8a;
+  --gs-cyan: #23e8d6;
+  --gs-violet: #8a6bff;
+  --gs-ember: #ff7d3c;
+
+  --gs-font-display: var(--font-gs-display), 'Bricolage Grotesque', sans-serif;
+  --gs-font-body: var(--font-gs-body), 'Instrument Sans', sans-serif;
+  --gs-font-mono: var(--font-gs-mono), 'IBM Plex Mono', monospace;
+
+  --gs-display-jumbo: clamp(3.25rem, 2rem + 5vw, 6.5rem);
+  --gs-display-xl: clamp(2.25rem, 1.5rem + 2.5vw, 3.75rem);
+  --gs-display-lg: clamp(1.5rem, 1.2rem + 1.2vw, 2.25rem);
+  --gs-body-lg: 1.1875rem;
+  --gs-body-md: 1rem;
+  --gs-body-sm: 0.875rem;
+  --gs-mono-tag: 0.75rem;
+
+  --gs-space-1: 0.5rem;
+  --gs-space-2: 0.875rem;
+  --gs-space-3: 1.5rem;
+  --gs-space-4: 2.5rem;
+  --gs-space-5: 4rem;
+  --gs-space-6: 6rem;
+  --gs-space-7: 9rem;
+
+  --gs-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --gs-fast: 180ms;
+  --gs-med: 420ms;
+  --gs-slow: 900ms;
+
+  --gs-radius-sm: 10px;
+  --gs-radius-md: 18px;
+  --gs-radius-pill: 999px;
+
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--gs-void);
+  color: var(--gs-text);
+  font-family: var(--gs-font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+.devBadge {
+  position: fixed;
+  bottom: var(--gs-space-2);
+  right: var(--gs-space-2);
+  z-index: 5;
+  padding: 0.4em 0.75em;
+  font-family: var(--gs-font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gs-text-faint);
+  background: rgba(10, 7, 18, 0.7);
+  border: 1px solid var(--gs-hairline);
+  border-radius: var(--gs-radius-pill);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+/* ---------- Nav ---------- */
+
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--gs-space-3) var(--gs-space-5);
+  background: linear-gradient(to bottom, rgba(10, 7, 18, 0.82), rgba(10, 7, 18, 0));
+  backdrop-filter: blur(10px);
+}
+
+.navBrand {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  font-family: var(--gs-font-display);
+  font-weight: 600;
+  font-size: 1.125rem;
+  letter-spacing: -0.01em;
+}
+
+.navBrandDot {
+  color: var(--gs-magenta);
+}
+
+.navLinks {
+  display: none;
+  gap: var(--gs-space-4);
+  font-size: var(--gs-body-sm);
+  color: var(--gs-text-muted);
+}
+
+@media (min-width: 860px) {
+  .navLinks {
+    display: flex;
+  }
+}
+
+.navLinks a {
+  transition: color var(--gs-fast) var(--gs-ease);
+}
+
+.navLinks a:hover {
+  color: var(--gs-text);
+}
+
+/* Hero-specific rules live in generative-signal-hero.module.css (kept
+   separate to stay under the 350-LOC-per-file limit); both files share the
+   custom properties declared on .page above. */
+
+/* ---------- Buttons (shared across style tile + hero) ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 0.85em 1.4em;
+  font-family: var(--gs-font-body);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  border-radius: var(--gs-radius-pill);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform var(--gs-fast) var(--gs-ease), box-shadow var(--gs-fast) var(--gs-ease),
+    background var(--gs-fast) var(--gs-ease), border-color var(--gs-fast) var(--gs-ease);
+}
+
+.btnPrimary {
+  color: #0a0712;
+  background: linear-gradient(120deg, var(--gs-cyan), var(--gs-magenta) 60%, var(--gs-violet));
+  box-shadow: 0 8px 30px -12px rgba(255, 61, 138, 0.55);
+}
+
+.btnPrimary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 34px -10px rgba(255, 61, 138, 0.7);
+}
+
+.btnSecondary {
+  color: var(--gs-text);
+  background: transparent;
+  border-color: var(--gs-hairline-strong);
+}
+
+.btnSecondary:hover {
+  background: var(--gs-ink-raised);
+  border-color: var(--gs-text-faint);
+}
+
+.btnGhost {
+  color: var(--gs-text-muted);
+  background: transparent;
+  padding-left: 0.4em;
+  padding-right: 0.4em;
+}
+
+.btnGhost:hover {
+  color: var(--gs-cyan);
+}
+
+.btnDisabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btnDisabled:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+/* ---------- Generic section shell ---------- */
+
+.section {
+  position: relative;
+  z-index: 1;
+  padding: var(--gs-space-6) var(--gs-space-5);
+  border-top: 1px solid var(--gs-hairline);
+  background: var(--gs-void);
+}
+
+.sectionInner {
+  max-width: 74rem;
+  margin: 0 auto;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--gs-space-3);
+  margin-bottom: var(--gs-space-5);
+  flex-wrap: wrap;
+}
+
+.sectionEyebrow {
+  font-family: var(--gs-font-mono);
+  font-size: var(--gs-mono-tag);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gs-text-faint);
+  margin-bottom: var(--gs-space-1);
+  display: block;
+}
+
+.sectionHeading {
+  font-family: var(--gs-font-display);
+  font-size: var(--gs-display-xl);
+  font-weight: 560;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+.sectionNote {
+  max-width: 22rem;
+  font-size: var(--gs-body-sm);
+  color: var(--gs-text-muted);
+}
+
+/* ---------- Footer ---------- */
+
+.footer {
+  position: relative;
+  z-index: 1;
+  padding: var(--gs-space-5);
+  border-top: 1px solid var(--gs-hairline);
+  background: var(--gs-void);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--gs-space-2);
+  font-family: var(--gs-font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  color: var(--gs-text-faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+}

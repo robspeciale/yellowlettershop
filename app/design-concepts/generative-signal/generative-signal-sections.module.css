@@ -1,0 +1,272 @@
+/* TEMPORARY — new-ui-001 concept exploration ("generative-signal").
+   Style-tile and template-gallery layout. Assumes the CSS custom properties
+   declared on .page in generative-signal.module.css are in scope (both
+   files are only ever rendered inside that root wrapper). */
+
+/* ---------- Color swatches ---------- */
+
+.swatchGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--gs-space-2);
+}
+
+.swatchCard {
+  padding: var(--gs-space-2);
+  background: var(--gs-ink);
+  border: 1px solid var(--gs-hairline);
+  border-radius: var(--gs-radius-md);
+}
+
+.swatchColor {
+  width: 100%;
+  aspect-ratio: 1.6 / 1;
+  border-radius: var(--gs-radius-sm);
+  margin-bottom: var(--gs-space-2);
+  border: 1px solid var(--gs-hairline);
+}
+
+.swatchName {
+  font-size: var(--gs-body-sm);
+  font-weight: 600;
+  margin: 0 0 0.15em;
+}
+
+.swatchHex {
+  font-family: var(--gs-font-mono);
+  font-size: 0.6875rem;
+  color: var(--gs-text-muted);
+  text-transform: uppercase;
+  margin: 0 0 0.35em;
+}
+
+.swatchUsage {
+  font-size: 0.75rem;
+  color: var(--gs-text-faint);
+  margin: 0;
+}
+
+/* ---------- Type scale ---------- */
+
+.typeRows {
+  border-top: 1px solid var(--gs-hairline);
+}
+
+.typeRow {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: var(--gs-space-3);
+  align-items: baseline;
+  padding: var(--gs-space-3) 0;
+  border-bottom: 1px solid var(--gs-hairline);
+}
+
+.typeMeta {
+  font-family: var(--gs-font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  color: var(--gs-text-faint);
+  line-height: 1.5;
+}
+
+.typeMeta strong {
+  display: block;
+  color: var(--gs-text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  margin-bottom: 0.2em;
+}
+
+.typeSample {
+  color: var(--gs-text);
+  overflow-wrap: anywhere;
+}
+
+.typeSample.jumbo {
+  font-family: var(--gs-font-display);
+  font-size: clamp(2rem, 1.3rem + 3vw, var(--gs-display-jumbo));
+  font-weight: 560;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.typeSample.xl {
+  font-family: var(--gs-font-display);
+  font-size: var(--gs-display-xl);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.typeSample.lg {
+  font-family: var(--gs-font-display);
+  font-size: var(--gs-display-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.typeSample.bodyLg {
+  font-family: var(--gs-font-body);
+  font-size: var(--gs-body-lg);
+  color: var(--gs-text-muted);
+}
+
+.typeSample.bodyMd {
+  font-family: var(--gs-font-body);
+  font-size: var(--gs-body-md);
+  color: var(--gs-text-muted);
+}
+
+.typeSample.monoTag {
+  font-family: var(--gs-font-mono);
+  font-size: var(--gs-mono-tag);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gs-cyan);
+}
+
+/* ---------- Buttons + demo card row ---------- */
+
+.tileRow {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--gs-space-4);
+  margin-top: var(--gs-space-5);
+}
+
+@media (min-width: 860px) {
+  .tileRow {
+    grid-template-columns: 1.1fr 1fr;
+  }
+}
+
+.buttonStack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gs-space-2);
+}
+
+.demoCard {
+  padding: var(--gs-space-3);
+  background: var(--gs-ink);
+  border: 1px solid var(--gs-hairline);
+  border-radius: var(--gs-radius-md);
+}
+
+.demoCardTag {
+  display: inline-block;
+  font-family: var(--gs-font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gs-void);
+  background: var(--gs-cyan);
+  padding: 0.3em 0.6em;
+  border-radius: var(--gs-radius-pill);
+  margin-bottom: var(--gs-space-2);
+}
+
+.demoCardHeading {
+  font-family: var(--gs-font-display);
+  font-size: var(--gs-display-lg);
+  font-weight: 600;
+  margin: 0 0 0.4em;
+}
+
+.demoCardBody {
+  font-size: var(--gs-body-sm);
+  color: var(--gs-text-muted);
+  margin: 0 0 var(--gs-space-3);
+}
+
+.demoCardMeta {
+  display: flex;
+  justify-content: space-between;
+  padding-top: var(--gs-space-2);
+  border-top: 1px solid var(--gs-hairline);
+  font-family: var(--gs-font-mono);
+  font-size: 0.6875rem;
+  color: var(--gs-text-faint);
+}
+
+/* ---------- Template gallery ---------- */
+
+.galleryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  gap: var(--gs-space-3);
+}
+
+.card {
+  perspective: 1000px;
+}
+
+.cardInner {
+  position: relative;
+  border-radius: var(--gs-radius-md);
+  overflow: hidden;
+  background: var(--gs-ink);
+  border: 1px solid var(--gs-hairline);
+  will-change: transform;
+}
+
+.cardThumb {
+  position: relative;
+  aspect-ratio: 5 / 4;
+  background: linear-gradient(135deg, var(--card-a), var(--card-b));
+}
+
+.cardThumb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.5) 1px, transparent 1px);
+  background-size: 3px 3px;
+  mix-blend-mode: overlay;
+  opacity: 0.35;
+}
+
+.cardShine {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    18rem circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.35),
+    transparent 60%
+  );
+  opacity: 0;
+  transition: opacity var(--gs-fast) var(--gs-ease);
+  pointer-events: none;
+}
+
+.card:hover .cardShine {
+  opacity: 1;
+}
+
+.cardBody {
+  padding: var(--gs-space-2) var(--gs-space-3) var(--gs-space-3);
+}
+
+.cardTag {
+  display: block;
+  font-family: var(--gs-font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gs-text-faint);
+  margin-bottom: 0.35em;
+}
+
+.cardTitle {
+  font-family: var(--gs-font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cardShine {
+    transition: none;
+  }
+}
