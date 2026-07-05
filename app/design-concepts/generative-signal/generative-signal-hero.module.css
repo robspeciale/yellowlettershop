@@ -1,0 +1,111 @@
+/* TEMPORARY — new-ui-001 concept exploration ("generative-signal").
+   Hero-only rules, split out of generative-signal.module.css to keep both
+   files under the project's 350-LOC-per-file limit. Relies on the CSS
+   custom properties declared on .page in that file — signal-hero.tsx
+   always renders inside that wrapper, so they're in scope. */
+
+.hero {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: var(--gs-space-5);
+  overflow: hidden;
+}
+
+.heroCanvasLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.heroCanvasLayer canvas {
+  display: block;
+}
+
+.heroFallback {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(48% 62% at 22% 28%, rgba(138, 107, 255, 0.55), transparent 68%),
+    radial-gradient(55% 60% at 78% 24%, rgba(255, 61, 138, 0.45), transparent 65%),
+    radial-gradient(60% 65% at 62% 82%, rgba(35, 232, 214, 0.35), transparent 70%),
+    radial-gradient(45% 55% at 12% 85%, rgba(255, 125, 60, 0.3), transparent 70%),
+    var(--gs-void);
+}
+
+.heroContent {
+  position: relative;
+  z-index: 1;
+  max-width: 46rem;
+}
+
+.heroEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  font-family: var(--gs-font-mono);
+  font-size: var(--gs-mono-tag);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gs-cyan);
+  margin-bottom: var(--gs-space-3);
+}
+
+.heroEyebrow::before {
+  content: '';
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0.6em currentColor;
+}
+
+.heroHeadline {
+  font-family: var(--gs-font-display);
+  font-size: var(--gs-display-jumbo);
+  font-weight: 560;
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  margin: 0 0 var(--gs-space-3);
+}
+
+.heroHeadline em {
+  font-style: normal;
+  background: linear-gradient(100deg, var(--gs-magenta), var(--gs-violet) 55%, var(--gs-cyan));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.heroSub {
+  font-size: var(--gs-body-lg);
+  line-height: 1.55;
+  color: var(--gs-text-muted);
+  max-width: 34rem;
+  margin: 0 0 var(--gs-space-4);
+}
+
+.heroCtas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gs-space-2);
+}
+
+.heroReadout {
+  position: absolute;
+  left: var(--gs-space-5);
+  bottom: var(--gs-space-4);
+  z-index: 1;
+  display: flex;
+  gap: var(--gs-space-3);
+  font-family: var(--gs-font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  color: var(--gs-text-faint);
+}
+
+.heroReadout span {
+  color: var(--gs-text-muted);
+}
