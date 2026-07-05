@@ -1,0 +1,226 @@
+/* Command Deck — style-tile primitives: buttons, cards, type scale,
+   color swatches, motion samples. */
+
+.cd-styletile-group {
+  margin-bottom: 2.75rem;
+}
+
+.cd-styletile-group:last-child {
+  margin-bottom: 0;
+}
+
+.cd-styletile-label {
+  margin-bottom: 1rem;
+}
+
+.cd-btn-row,
+.cd-swatch-grid,
+.cd-motion-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+
+.cd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1.25rem;
+  border-radius: 6px;
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform var(--cd-dur-fast) var(--cd-ease-snap),
+    box-shadow var(--cd-dur-fast) var(--cd-ease-snap),
+    background var(--cd-dur-fast) var(--cd-ease-snap);
+}
+
+.cd-btn:active {
+  transform: scale(0.97);
+}
+
+.cd-btn--primary {
+  background: var(--cd-amber);
+  color: #1c1102;
+}
+
+.cd-btn--primary:hover {
+  box-shadow: 0 0 0 3px var(--cd-amber-glow);
+}
+
+.cd-btn--secondary {
+  background: transparent;
+  border-color: var(--cd-teal);
+  color: var(--cd-teal);
+}
+
+.cd-btn--secondary:hover {
+  background: rgba(47, 230, 196, 0.08);
+  box-shadow: 0 0 0 3px var(--cd-teal-glow);
+}
+
+.cd-btn--ghost {
+  background: transparent;
+  border-color: var(--cd-border-strong);
+  color: var(--cd-text-mid);
+}
+
+.cd-btn--ghost:hover {
+  color: var(--cd-text-hi);
+  border-color: var(--cd-text-mid);
+}
+
+.cd-btn--danger {
+  background: transparent;
+  border-color: var(--cd-red);
+  color: var(--cd-red);
+}
+
+.cd-btn--danger:hover {
+  background: rgba(255, 92, 92, 0.08);
+  box-shadow: 0 0 0 3px var(--cd-red-glow);
+}
+
+.cd-card-row {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+.cd-demo-card {
+  padding: 1.1rem;
+  border-radius: 10px;
+  border: 1px solid var(--cd-border);
+  background: var(--cd-panel);
+  transition: transform var(--cd-dur-base) var(--cd-ease-snap),
+    border-color var(--cd-dur-base) var(--cd-ease-snap);
+}
+
+.cd-demo-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--cd-teal);
+}
+
+.cd-demo-card--raised {
+  background: var(--cd-panel-raised);
+}
+
+.cd-demo-card-icon {
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 177, 59, 0.12);
+  color: var(--cd-amber);
+  margin-bottom: 0.75rem;
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+
+.cd-demo-card-title {
+  margin: 0 0 0.35rem;
+  font-weight: 600;
+  color: var(--cd-text-hi);
+}
+
+.cd-demo-card-desc {
+  margin: 0;
+  font-size: 0.83rem;
+  line-height: 1.5;
+  color: var(--cd-text-mid);
+}
+
+.cd-type-row {
+  display: flex;
+  align-items: baseline;
+  gap: 1.25rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--cd-border);
+}
+
+.cd-type-row:last-child {
+  border-bottom: none;
+}
+
+.cd-type-tag {
+  flex-shrink: 0;
+  width: 5.5rem;
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cd-text-lo);
+}
+
+.cd-swatch {
+  width: 8.5rem;
+}
+
+.cd-swatch-block {
+  height: 3.2rem;
+  border-radius: 6px;
+  border: 1px solid var(--cd-border);
+  margin-bottom: 0.5rem;
+}
+
+.cd-swatch-hex {
+  display: block;
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: var(--cd-text-hi);
+}
+
+.cd-swatch-role {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--cd-text-lo);
+}
+
+.cd-motion-demo {
+  width: 9.5rem;
+  padding: 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--cd-border);
+  background: var(--cd-panel);
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--cd-text-mid);
+}
+
+.cd-motion-pulse {
+  width: 12px;
+  height: 12px;
+  margin: 0 auto 0.6rem;
+  border-radius: 50%;
+  background: var(--cd-teal);
+  box-shadow: 0 0 10px 2px var(--cd-teal-glow);
+  animation: cd-blink 2s ease-in-out infinite;
+}
+
+.cd-motion-scan {
+  position: relative;
+  height: 22px;
+  margin-bottom: 0.6rem;
+  border-radius: 4px;
+  background: var(--cd-panel-raised);
+  overflow: hidden;
+}
+
+.cd-motion-scan::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, var(--cd-amber-glow), transparent);
+  animation: cd-scan 2.6s linear infinite;
+}
+
+@keyframes cd-scan {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(430%); }
+}

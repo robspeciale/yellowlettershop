@@ -15,6 +15,13 @@ const nextConfig = {
     unoptimized: true,
   },
   serverExternalPackages: ['@supabase/realtime-js'],
+  // r3f/drei ship pre-built ESM that pulls in its own `react-reconciler`;
+  // without transpiling them through Next's own module graph they can end
+  // up resolving a second, incompatible `react` internals object under App
+  // Router, throwing "Cannot read properties of undefined (reading
+  // 'ReactCurrentOwner')" the moment the client chunk evaluates. Only
+  // exercised by the new-UI concept-exploration routes today.
+  transpilePackages: ['three', '@react-three/fiber', '@react-three/drei'],
   webpack: (config, { isServer, webpack }) => {
     // Fix Windows file system caching issues
     config.cache = {
