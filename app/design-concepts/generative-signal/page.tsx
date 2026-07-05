@@ -10,7 +10,7 @@
 // Renders as a fixed, full-viewport overlay (its own scroll container) so
 // it visually reads as a standalone page even though the shared root
 // layout (app/layout.tsx) still mounts the production Header/Footer behind
-// it — see docs/temp/NEW_UI_RESEARCH_generative-signal.md for why, and what
+// it — see docs/temp/NEW_UI_RESEARCH.md for why, and what
 // a real migration would do instead (its own route-group root layout).
 
 import * as React from 'react';

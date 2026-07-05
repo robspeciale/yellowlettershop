@@ -14,7 +14,7 @@
 
 import * as THREE from 'three';
 import { shaderMaterial } from '@react-three/drei';
-import { extend, type MaterialNode } from '@react-three/fiber';
+import { extend, type ThreeElement } from '@react-three/fiber';
 
 const vertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -98,6 +98,6 @@ extend({ RadarGridMaterial: RadarGridMaterialImpl });
 
 declare module '@react-three/fiber' {
   interface ThreeElements {
-    radarGridMaterial: MaterialNode<RadarGridMaterialInstance, typeof RadarGridMaterialImpl>;
+    radarGridMaterial: ThreeElement<typeof RadarGridMaterialImpl>;
   }
 }

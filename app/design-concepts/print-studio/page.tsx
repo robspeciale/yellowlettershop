@@ -8,7 +8,7 @@
  *
  * Direction: "Print Studio" — a high-end stationery/letterpress atelier.
  * Paper, ink, print-craft, modernized tactile minimalism. Typography-led,
- * restrained motion. See docs/temp/NEW_UI_RESEARCH_print-studio.md for the
+ * restrained motion. See docs/temp/NEW_UI_RESEARCH.md for the
  * full rationale.
  */
 

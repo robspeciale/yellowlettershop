@@ -9,9 +9,8 @@
 'use client';
 
 import * as React from 'react';
-import { QuadraticBezierLine } from '@react-three/drei';
+import { QuadraticBezierLine, type QuadraticBezierLineRef } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import type { Line2 } from 'three-stdlib';
 import { STATUS_COLORS, type MailFlightRecord } from './mail-flight-data';
 
 export interface FlightArcProps {
@@ -29,7 +28,7 @@ const STATUS_SPEED: Record<MailFlightRecord['status'], number> = {
 };
 
 export function FlightArc({ record, start, end, isSelected }: FlightArcProps) {
-  const lineRef = React.useRef<Line2>(null);
+  const lineRef = React.useRef<QuadraticBezierLineRef>(null);
   const speed = STATUS_SPEED[record.status];
   const color = STATUS_COLORS[record.status];
 

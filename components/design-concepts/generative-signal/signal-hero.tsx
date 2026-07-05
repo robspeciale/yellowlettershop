@@ -8,18 +8,18 @@
 
 import * as React from 'react';
 import dynamic from 'next/dynamic';
-import { DynamicCanvas } from '@/components/design-concepts/dynamic-canvas';
+import { DynamicCanvasRaw } from './dynamic-canvas-raw';
 import type { SignalSceneProps } from './signal-scene';
 import { usePointerSignal } from './use-pointer-signal';
 import layoutStyles from '@/app/design-concepts/generative-signal/generative-signal.module.css';
 import styles from '@/app/design-concepts/generative-signal/generative-signal-hero.module.css';
 
 // signal-scene.tsx owns a real WebGLRenderer (three.js, no
-// @react-three/fiber — see dynamic-canvas.tsx for why). Deferring it behind
-// ssr:false is technically redundant with DynamicCanvas's own gating since
-// the renderer is only ever constructed inside a useEffect, but it also
-// code-splits three.js's shader/geometry code out of the initial page
-// bundle, so it stays worth keeping.
+// @react-three/fiber — see dynamic-canvas-raw.tsx for why). Deferring it
+// behind ssr:false is technically redundant with DynamicCanvasRaw's own
+// gating since the renderer is only ever constructed inside a useEffect,
+// but it also code-splits three.js's shader/geometry code out of the
+// initial page bundle, so it stays worth keeping.
 const SignalScene = dynamic<SignalSceneProps>(
   () => import('./signal-scene').then((mod) => mod.SignalScene),
   { ssr: false }
@@ -68,12 +68,12 @@ export function SignalHero({ scrollRef }: SignalHeroProps) {
 
   return (
     <section ref={heroRef} className={styles.hero}>
-      <DynamicCanvas
+      <DynamicCanvasRaw
         className={styles.heroCanvasLayer}
         fallback={<div className={styles.heroFallback} />}
       >
         <SignalScene pointerRef={pointerRef} />
-      </DynamicCanvas>
+      </DynamicCanvasRaw>
 
       <div className={styles.heroContent}>
         <span className={styles.heroEyebrow}>Live signal — reacts to you</span>

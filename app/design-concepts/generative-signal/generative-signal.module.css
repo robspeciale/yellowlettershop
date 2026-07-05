@@ -2,7 +2,7 @@
    Self-contained token system for this one route only. Deliberately does
    NOT reuse app/globals.css's shadcn HSL variables or the #E0B431 brand
    yellow — this concept commits to its own dark, ultraviolet "broadcast
-   signal" palette. See docs/temp/NEW_UI_RESEARCH_generative-signal.md. */
+   signal" palette. See docs/temp/NEW_UI_RESEARCH.md. */
 
 .page {
   /* Design-concept tokens, scoped to this subtree only. */

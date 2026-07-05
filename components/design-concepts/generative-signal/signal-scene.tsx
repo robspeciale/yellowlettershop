@@ -3,7 +3,7 @@
 // TEMPORARY — new-ui-001 concept exploration ("generative-signal").
 // Imperative three.js scene: a WebGLRenderer + a single full-viewport quad
 // carrying SignalMaterialImpl, driven by a manual requestAnimationFrame
-// loop. No @react-three/fiber — see dynamic-canvas.tsx for why. Every frame
+// loop. No @react-three/fiber — see dynamic-canvas-raw.tsx for why. Every frame
 // it reads the pointer/scroll ref (written by use-pointer-signal.ts, in the
 // parent) and eases the shader's uniforms toward it, so the field stays
 // languid rather than jittery even though the source input is a raw

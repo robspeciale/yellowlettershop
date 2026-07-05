@@ -3,7 +3,7 @@
 // accent palette, distorted toward the cursor and re-seeded by scroll
 // progress. Plain THREE.ShaderMaterial subclass, instantiated directly by
 // signal-scene.tsx's imperative three.js scene (no @react-three/fiber
-// involved — see dynamic-canvas.tsx and NEW_UI_RESEARCH_generative-signal.md
+// involved — see dynamic-canvas-raw.tsx and docs/temp/NEW_UI_RESEARCH.md
 // for why r3f's reconciler isn't usable in this Next.js 15 + React 18 repo).
 
 import * as THREE from 'three';
