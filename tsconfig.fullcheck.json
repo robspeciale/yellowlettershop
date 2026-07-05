@@ -14,6 +14,8 @@
     ".next",
     "archive",
     "temp",
-    "tests"
+    "tests",
+    "app/design-concepts",
+    "components/design-concepts"
   ]
 }

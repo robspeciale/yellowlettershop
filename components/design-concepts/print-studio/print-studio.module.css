@@ -1,0 +1,239 @@
+/* PRINT STUDIO — layout + section styles (typography/color primitives live
+   in print-studio-tokens.module.css). This file takes over the full
+   viewport so the concept reads on its own, independent of the app chrome
+   it is still technically nested inside on this dev-only route. */
+
+.pageRoot {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.container {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 0 var(--ps-space-8);
+}
+
+.devBadge {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ps-space-4);
+  padding: var(--ps-space-2) var(--ps-space-8);
+  background: var(--ps-ink);
+  color: var(--ps-paper);
+  font-family: var(--ps-font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.themeToggle {
+  font-family: var(--ps-font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: transparent;
+  border: 1px solid rgba(242, 239, 230, 0.4);
+  color: inherit;
+  border-radius: var(--ps-radius-sm);
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+  transition: background var(--ps-duration-fast) var(--ps-ease);
+}
+
+.themeToggle:hover {
+  background: rgba(242, 239, 230, 0.12);
+}
+
+/* — hero — */
+
+.hero {
+  position: relative;
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: var(--ps-space-32) var(--ps-space-8) var(--ps-space-24);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ps-space-6);
+}
+
+.foldLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--ps-rule);
+  pointer-events: none;
+}
+
+.heroTitle {
+  margin-top: var(--ps-space-2);
+}
+
+.heroTitleMask {
+  display: block;
+  overflow: hidden;
+}
+
+.heroTitleLine {
+  display: block;
+  will-change: transform;
+}
+
+.heroLede {
+  max-width: 34rem;
+}
+
+.heroActions {
+  display: flex;
+  gap: var(--ps-space-4);
+  margin-top: var(--ps-space-4);
+}
+
+.heroMeta {
+  display: flex;
+  gap: var(--ps-space-8);
+  margin-top: var(--ps-space-8);
+  padding-top: var(--ps-space-6);
+  border-top: 1px solid var(--ps-rule);
+  flex-wrap: wrap;
+}
+
+/* — shared section shell — */
+
+.section {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: var(--ps-space-24) var(--ps-space-8);
+  border-top: 1px solid var(--ps-rule);
+}
+
+.sectionHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ps-space-3);
+  max-width: 40rem;
+  margin-bottom: var(--ps-space-16);
+}
+
+.sectionLede {
+  max-width: 36rem;
+}
+
+/* — style tile — */
+
+.tileBlock {
+  margin-top: var(--ps-space-16);
+}
+
+.tileBlockLabel {
+  display: block;
+  margin-bottom: var(--ps-space-4);
+  color: var(--ps-brass);
+}
+
+.swatchGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--ps-space-4);
+}
+
+.swatchCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ps-space-1);
+}
+
+.swatchChip {
+  display: block;
+  height: 4.5rem;
+  border-radius: var(--ps-radius-md);
+  border: 1px solid var(--ps-rule);
+  margin-bottom: var(--ps-space-2);
+}
+
+.swatchName {
+  font-family: var(--ps-font-body);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: var(--ps-ink);
+}
+
+.swatchVar {
+  color: var(--ps-ink-faint);
+}
+
+.typeScaleList {
+  display: flex;
+  flex-direction: column;
+}
+
+.typeScaleRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ps-space-6);
+  padding: var(--ps-space-4) 0;
+  border-bottom: 1px solid var(--ps-rule);
+}
+
+.typeScaleTag {
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--ps-ink-faint);
+}
+
+.buttonRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ps-space-4);
+}
+
+.buttonRow button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--ps-space-6);
+}
+
+.demoCard {
+  padding: var(--ps-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ps-space-2);
+}
+
+.demoCardTag {
+  color: var(--ps-oxblood);
+}
+
+/* Proof-viewer, fallback, and footer styles live in
+   print-studio-viewer.module.css (kept separate to stay within the
+   per-file line budget). */
+
+@media (max-width: 640px) {
+  .hero {
+    padding-top: var(--ps-space-24);
+  }
+}
+
+/* — reduced motion: respect it even though our reveal is already short — */
+
+@media (prefers-reduced-motion: reduce) {
+  .heroTitleLine {
+    transition: none !important;
+    transform: none !important;
+  }
+}

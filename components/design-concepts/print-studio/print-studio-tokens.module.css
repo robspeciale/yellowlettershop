@@ -1,0 +1,232 @@
+/*
+ * PRINT STUDIO — design tokens.
+ *
+ * A letterpress-atelier system: bone paper + warm near-black ink, a single
+ * confident spot-ink accent (oxblood red, the way a print shop reserves one
+ * extra plate color), a cooler indigo second plate, and a brass foil used
+ * sparingly. Deliberately NOT the old app's yellow (#E0B431/#F6CF62) and NOT
+ * a warm/distressed "scrapbook" paper — this is crisp, cut, modern stock.
+ *
+ * Radii stay near-sharp (paper is cut, not molded plastic). Shadows are
+ * warm-tinted and soft, like a card lifted an inch off a lightbox table.
+ */
+
+.tokens {
+  /* — surfaces / ink — */
+  --ps-paper: #f2efe6;
+  --ps-paper-raised: #fffefb;
+  --ps-paper-sunken: #e9e4d6;
+  --ps-ink: #1b1815;
+  --ps-ink-soft: #55504a;
+  --ps-ink-faint: #948c80;
+  --ps-rule: rgba(27, 24, 21, 0.14);
+  --ps-rule-strong: rgba(27, 24, 21, 0.28);
+
+  /* — spot ink colors — */
+  --ps-oxblood: #9c3a2c;
+  --ps-oxblood-deep: #7a2c21;
+  --ps-oxblood-tint: rgba(156, 58, 44, 0.1);
+  --ps-indigo: #2f3e52;
+  --ps-indigo-tint: rgba(47, 62, 82, 0.1);
+  --ps-brass: #a9895e;
+
+  /* — shadow (warm-tinted, directional "paper lift") — */
+  --ps-shadow-sm: 0 1px 2px rgba(27, 24, 21, 0.07);
+  --ps-shadow-md: 0 1px 1px rgba(27, 24, 21, 0.06), 0 14px 28px -14px rgba(27, 24, 21, 0.32);
+  --ps-shadow-lg: 0 2px 2px rgba(27, 24, 21, 0.08), 0 30px 54px -20px rgba(27, 24, 21, 0.38);
+
+  /* — type — */
+  --ps-font-display: var(--ps-font-display-family, 'Fraunces', Georgia, serif);
+  --ps-font-body: var(--ps-font-body-family, 'Work Sans', system-ui, sans-serif);
+  --ps-font-mono: var(--ps-font-mono-family, 'IBM Plex Mono', ui-monospace, monospace);
+
+  /* — spacing scale — */
+  --ps-space-1: 0.25rem;
+  --ps-space-2: 0.5rem;
+  --ps-space-3: 0.75rem;
+  --ps-space-4: 1rem;
+  --ps-space-6: 1.5rem;
+  --ps-space-8: 2rem;
+  --ps-space-12: 3rem;
+  --ps-space-16: 4rem;
+  --ps-space-24: 6rem;
+  --ps-space-32: 8rem;
+
+  /* — radius: near-sharp, cut paper not molded plastic — */
+  --ps-radius-sm: 2px;
+  --ps-radius-md: 3px;
+
+  /* — motion — */
+  --ps-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ps-duration-fast: 150ms;
+  --ps-duration-base: 320ms;
+  --ps-duration-slow: 560ms;
+
+  background: var(--ps-paper);
+  color: var(--ps-ink);
+  font-family: var(--ps-font-body);
+}
+
+.tokens[data-theme='dark'] {
+  --ps-paper: #171310;
+  --ps-paper-raised: #221c16;
+  --ps-paper-sunken: #0e0b09;
+  --ps-ink: #ede6d9;
+  --ps-ink-soft: #b6ac9c;
+  --ps-ink-faint: #7c7365;
+  --ps-rule: rgba(237, 230, 217, 0.14);
+  --ps-rule-strong: rgba(237, 230, 217, 0.28);
+
+  --ps-oxblood: #d9694f;
+  --ps-oxblood-deep: #e88669;
+  --ps-oxblood-tint: rgba(217, 105, 79, 0.14);
+  --ps-indigo: #93a7c2;
+  --ps-indigo-tint: rgba(147, 167, 194, 0.12);
+  --ps-brass: #c9a46e;
+
+  --ps-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --ps-shadow-md: 0 1px 1px rgba(0, 0, 0, 0.4), 0 14px 28px -14px rgba(0, 0, 0, 0.6);
+  --ps-shadow-lg: 0 2px 2px rgba(0, 0, 0, 0.5), 0 30px 54px -20px rgba(0, 0, 0, 0.7);
+}
+
+/* — base typography primitives — */
+
+.eyebrow {
+  font-family: var(--ps-font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ps-oxblood);
+}
+
+.h1 {
+  font-family: var(--ps-font-display);
+  font-weight: 560;
+  font-size: clamp(2.75rem, 5vw + 1rem, 6.25rem);
+  line-height: 0.98;
+  letter-spacing: -0.01em;
+  color: var(--ps-ink);
+  margin: 0;
+}
+
+.h2 {
+  font-family: var(--ps-font-display);
+  font-weight: 540;
+  font-size: clamp(1.9rem, 1.4vw + 1.4rem, 2.75rem);
+  line-height: 1.06;
+  letter-spacing: -0.005em;
+  color: var(--ps-ink);
+  margin: 0;
+}
+
+.h3 {
+  font-family: var(--ps-font-display);
+  font-weight: 520;
+  font-size: 1.4rem;
+  line-height: 1.2;
+  color: var(--ps-ink);
+  margin: 0;
+}
+
+.bodyLg {
+  font-family: var(--ps-font-body);
+  font-size: 1.125rem;
+  line-height: 1.62;
+  color: var(--ps-ink-soft);
+}
+
+.body {
+  font-family: var(--ps-font-body);
+  font-size: 1rem;
+  line-height: 1.58;
+  color: var(--ps-ink-soft);
+}
+
+.caption {
+  font-family: var(--ps-font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: var(--ps-ink-faint);
+}
+
+.mono {
+  font-family: var(--ps-font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ps-ink-faint);
+}
+
+/* — buttons — */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ps-space-2);
+  font-family: var(--ps-font-body);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  letter-spacing: 0.01em;
+  padding: 0.85rem 1.5rem;
+  border-radius: var(--ps-radius-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform var(--ps-duration-fast) var(--ps-ease),
+    box-shadow var(--ps-duration-fast) var(--ps-ease),
+    background var(--ps-duration-fast) var(--ps-ease),
+    border-color var(--ps-duration-fast) var(--ps-ease);
+}
+
+.btn:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+.btnPrimary {
+  background: var(--ps-oxblood);
+  color: var(--ps-paper-raised);
+  box-shadow: var(--ps-shadow-sm);
+}
+
+.btnPrimary:hover {
+  background: var(--ps-oxblood-deep);
+  box-shadow: var(--ps-shadow-md);
+}
+
+.btnSecondary {
+  background: transparent;
+  color: var(--ps-ink);
+  border-color: var(--ps-rule-strong);
+}
+
+.btnSecondary:hover {
+  border-color: var(--ps-ink);
+  background: var(--ps-paper-raised);
+}
+
+.btnGhost {
+  background: transparent;
+  color: var(--ps-ink-soft);
+  padding: 0.6rem 0.9rem;
+}
+
+.btnGhost:hover {
+  color: var(--ps-ink);
+}
+
+/* — card primitive — */
+
+.card {
+  background: var(--ps-paper-raised);
+  border: 1px solid var(--ps-rule);
+  border-radius: var(--ps-radius-md);
+  box-shadow: var(--ps-shadow-sm);
+  transition: transform var(--ps-duration-base) var(--ps-ease),
+    box-shadow var(--ps-duration-base) var(--ps-ease);
+}
+
+.card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--ps-shadow-md);
+}
