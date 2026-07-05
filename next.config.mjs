@@ -15,6 +15,8 @@ const nextConfig = {
     unoptimized: true,
   },
   serverExternalPackages: ['@supabase/realtime-js'],
+  // three/@react-three ship as ESM-only packages.
+  transpilePackages: ['three', '@react-three/fiber', '@react-three/drei'],
   webpack: (config, { isServer, webpack }) => {
     // Fix Windows file system caching issues
     config.cache = {
@@ -39,7 +41,7 @@ const nextConfig = {
         'process.versions': JSON.stringify({}),
       })
     );
-    
+
     return config;
   },
 }

@@ -1,0 +1,19 @@
+{
+  "//": "Isolated typecheck program for the dev-only /design-concepts routes. @react-three/fiber's .d.ts files globally augment JSX.IntrinsicElements (needed for <mesh>, <group>, etc.) — merged into a shared whole-repo tsconfig, that augmentation leaks into unrelated files that use React.ElementType for dynamic JSX (e.g. components/list-builder/criteria-accordion.tsx), breaking their prop typing. Kept out of tsconfig.fullcheck.json's scope for that reason and verified here instead. Delete this file alongside app/design-concepts + components/design-concepts once a concept direction is chosen.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "next-env.d.ts",
+    "app/design-concepts/**/*.ts",
+    "app/design-concepts/**/*.tsx",
+    "components/design-concepts/**/*.ts",
+    "components/design-concepts/**/*.tsx"
+  ],
+  "exclude": [
+    "node_modules",
+    ".next"
+  ]
+}

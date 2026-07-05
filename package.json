@@ -11,7 +11,8 @@
     "test:watch": "mocha --watch",
     "test:single": "mocha --grep",
     "typecheck:ui": "tsc --noEmit -p tsconfig.typecheck.json",
-    "typecheck:full": "tsc --noEmit -p tsconfig.fullcheck.json"
+    "typecheck:full": "tsc --noEmit -p tsconfig.fullcheck.json",
+    "typecheck:design-concepts": "tsc --noEmit -p tsconfig.design-concepts.json"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
@@ -44,8 +45,8 @@
     "@radix-ui/react-toggle": "1.1.1",
     "@radix-ui/react-toggle-group": "1.1.1",
     "@radix-ui/react-tooltip": "1.1.6",
-    "@react-three/drei": "^9.122.0",
-    "@react-three/fiber": "^8.18.0",
+    "@react-three/drei": "^10.7.7",
+    "@react-three/fiber": "^9.6.1",
     "@stripe/stripe-js": "^7.9.0",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.56.1",
