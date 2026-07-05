@@ -30,7 +30,7 @@ import {
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
 import { User } from '@supabase/supabase-js';
 import { handleProtectedAction } from '@/lib/auth/auth-utils';
@@ -43,6 +43,7 @@ export function Header() {
   const [avatarTimestamp, setAvatarTimestamp] = useState(Date.now());
   const supabase = createClient();
   const router = useRouter();
+  const pathname = usePathname();
 
   // Ensure hydration is complete before showing auth-dependent UI
   useEffect(() => {
@@ -201,6 +202,10 @@ export function Header() {
       );
     }
   };
+
+  // Standalone UI-concept exploration routes render their own full-bleed
+  // chrome; keep the app header out of the way. (temporary, dev-only)
+  if (pathname?.startsWith('/design-concepts')) return null;
 
   return (
     <header

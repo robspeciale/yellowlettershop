@@ -1,0 +1,249 @@
+/* Command Deck — design tokens + page shell (topbar / hero / section / footer).
+   Component-level styles (HUD, ops panels, style tile) live in
+   command-deck.css. Everything is scoped under .cd-page so nothing leaks
+   into the rest of the app. */
+
+.cd-page {
+  --cd-void: #05070a;
+  --cd-panel: #0b0f14;
+  --cd-panel-raised: #10161d;
+  --cd-border: rgba(255, 255, 255, 0.09);
+  --cd-border-strong: rgba(255, 255, 255, 0.18);
+  --cd-text-hi: #eef2f5;
+  --cd-text-mid: #94a1ac;
+  --cd-text-lo: #57626d;
+  --cd-amber: #ffb13b;
+  --cd-amber-glow: rgba(255, 177, 59, 0.45);
+  --cd-teal: #2fe6c4;
+  --cd-teal-glow: rgba(47, 230, 196, 0.4);
+  --cd-red: #ff5c5c;
+  --cd-red-glow: rgba(255, 92, 92, 0.4);
+  --cd-violet: #8f7dff;
+  --cd-ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
+  --cd-dur-fast: 160ms;
+  --cd-dur-base: 240ms;
+  --cd-dur-slow: 420ms;
+
+  position: relative;
+  min-height: 100vh;
+  background: var(--cd-void);
+  background-image:
+    radial-gradient(ellipse 60% 40% at 50% 0%, rgba(47, 230, 196, 0.07), transparent 65%),
+    radial-gradient(ellipse 50% 35% at 85% 15%, rgba(255, 177, 59, 0.05), transparent 60%);
+  color: var(--cd-text-hi);
+  font-family: var(--cd-font-sans), system-ui, sans-serif;
+  overflow-x: hidden;
+}
+
+.cd-page *,
+.cd-page *::before,
+.cd-page *::after {
+  box-sizing: border-box;
+}
+
+.cd-mono {
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+}
+
+.cd-eyebrow {
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--cd-teal);
+}
+
+/* ---------- top status bar ---------- */
+
+.cd-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1.5rem;
+  border-bottom: 1px solid var(--cd-border);
+  background: rgba(5, 7, 10, 0.86);
+  backdrop-filter: blur(10px);
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  font-size: 0.75rem;
+  color: var(--cd-text-mid);
+}
+
+.cd-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.cd-link-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cd-teal);
+  box-shadow: 0 0 8px 1px var(--cd-teal-glow);
+  animation: cd-blink 2.4s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.cd-topbar-nav {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.cd-topbar-tab {
+  padding: 0.35rem 0.75rem;
+  border-radius: 4px;
+  color: var(--cd-text-lo);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+  transition: color var(--cd-dur-fast) var(--cd-ease-snap), background var(--cd-dur-fast) var(--cd-ease-snap);
+}
+
+.cd-topbar-tab:hover {
+  color: var(--cd-text-hi);
+  background: var(--cd-panel-raised);
+}
+
+.cd-topbar-tab--active {
+  color: var(--cd-amber);
+  background: rgba(255, 177, 59, 0.08);
+}
+
+.cd-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  color: var(--cd-text-hi);
+}
+
+/* ---------- hero ---------- */
+
+.cd-hero {
+  padding: 5.5rem 1.5rem 3.5rem;
+  max-width: 76rem;
+  margin: 0 auto;
+}
+
+.cd-hero-title {
+  margin: 0.9rem 0 1rem;
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  font-size: clamp(2.4rem, 5.6vw, 4.6rem);
+  background: linear-gradient(180deg, #fdfefe 0%, #b9c3cb 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.cd-hero-title span {
+  color: var(--cd-amber);
+  -webkit-text-fill-color: var(--cd-amber);
+}
+
+.cd-hero-subtitle {
+  max-width: 40rem;
+  font-size: 1.05rem;
+  line-height: 1.65;
+  color: var(--cd-text-mid);
+}
+
+.cd-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2.5rem;
+  margin-top: 2.5rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--cd-border);
+}
+
+.cd-hero-stat-value {
+  display: block;
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: var(--cd-text-hi);
+}
+
+.cd-hero-stat-label {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cd-text-lo);
+}
+
+/* ---------- generic section scaffold ---------- */
+
+.cd-section {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 3rem 1.5rem;
+}
+
+.cd-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.cd-section-title {
+  margin: 0.35rem 0 0;
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--cd-text-hi);
+}
+
+.cd-section-note {
+  max-width: 22rem;
+  text-align: right;
+  font-size: 0.82rem;
+  color: var(--cd-text-lo);
+}
+
+/* ---------- footer ---------- */
+
+.cd-footer {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem 4rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-top: 1px solid var(--cd-border);
+  color: var(--cd-text-lo);
+  font-size: 0.78rem;
+}
+
+.cd-footer-tag {
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  letter-spacing: 0.1em;
+  color: var(--cd-teal);
+}
+
+/* ---------- shared keyframes ---------- */
+
+@keyframes cd-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cd-page * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

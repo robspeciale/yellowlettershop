@@ -1,0 +1,120 @@
+/* Command Deck — secondary ops panels (campaign queue, fulfillment
+   gauges, alert ticker). These sit below the map to reinforce the
+   "many campaigns running at once" density this direction is built for. */
+
+.cd-ops-grid {
+  display: grid;
+  gap: 1.1rem;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+}
+
+.cd-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.9rem 1.1rem;
+  border-bottom: 1px solid var(--cd-border);
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cd-text-mid);
+}
+
+.cd-panel-body {
+  padding: 0.9rem 1.1rem 1.1rem;
+}
+
+.cd-queue-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--cd-border);
+  font-size: 0.8rem;
+}
+
+.cd-queue-row:last-child {
+  border-bottom: none;
+}
+
+.cd-queue-name {
+  color: var(--cd-text-hi);
+}
+
+.cd-queue-pieces {
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  color: var(--cd-text-mid);
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-chip {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.cd-gauge {
+  margin-bottom: 0.9rem;
+}
+
+.cd-gauge:last-child {
+  margin-bottom: 0;
+}
+
+.cd-gauge-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  color: var(--cd-text-mid);
+  margin-bottom: 0.35rem;
+}
+
+.cd-gauge-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--cd-panel-raised);
+  overflow: hidden;
+}
+
+.cd-gauge-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--cd-teal), var(--cd-amber));
+}
+
+.cd-alert-row {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--cd-border);
+  font-size: 0.78rem;
+}
+
+.cd-alert-row:last-child {
+  border-bottom: none;
+}
+
+.cd-alert-dot {
+  flex-shrink: 0;
+  margin-top: 0.35rem;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.cd-alert-message {
+  color: var(--cd-text-hi);
+  flex: 1;
+}
+
+.cd-alert-time {
+  color: var(--cd-text-lo);
+  font-family: var(--cd-font-mono), ui-monospace, monospace;
+  font-size: 0.68rem;
+  white-space: nowrap;
+}

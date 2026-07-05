@@ -12,6 +12,10 @@ export function Footer() {
   // Hide footer entirely in admin panel
   if (isAdmin) return null
 
+  // Standalone UI-concept exploration routes render their own full-bleed
+  // chrome; keep the app footer out of the way. (temporary, dev-only)
+  if (pathname?.startsWith('/design-concepts')) return null
+
   return (
     <footer className={`border-t bg-gray-100 dark:bg-gray-900 ${isDashboard ? 'lg:ml-64 lg:w-[calc(100%-16rem)]' : 'w-full'}`}>
       <div className="w-full grid items-center gap-8 px-4 py-12 md:grid-cols-3 md:px-6">
