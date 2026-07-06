@@ -1,0 +1,89 @@
+/* TEMPORARY — dev-only concept route (round 2, "swiss-precision"). */
+
+.wrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.table thead th {
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--sp-ink);
+  padding: 0 16px 10px 0;
+  border-bottom: 2px solid var(--sp-rule-ink);
+  white-space: nowrap;
+}
+
+.table tbody td {
+  padding: 11px 16px 11px 0;
+  border-bottom: 1px solid var(--sp-rule);
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.table tbody tr:hover td {
+  background: var(--sp-paper-2);
+}
+
+.order {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.campaign {
+  font-weight: 500;
+  white-space: normal;
+  min-width: 220px;
+}
+
+.muted {
+  color: var(--sp-ink-soft);
+}
+
+.num {
+  text-align: right;
+  font-weight: 500;
+}
+
+.table thead th.num {
+  text-align: right;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.stDone {
+  width: 8px;
+  height: 8px;
+  background: var(--sp-ink);
+}
+
+.stActive {
+  width: 8px;
+  height: 8px;
+  background: var(--sp-yellow-cta);
+}
+
+.stNext {
+  width: 8px;
+  height: 8px;
+  box-shadow: inset 0 0 0 1px var(--sp-ink-soft);
+}

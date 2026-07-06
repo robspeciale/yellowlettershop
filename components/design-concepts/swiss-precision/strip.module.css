@@ -1,0 +1,336 @@
+/*
+ * TEMPORARY — dev-only concept route (round 2, "swiss-precision").
+ * Stats band + numbered product panels (campaigns / order / tracking).
+ */
+
+.strip {
+  border-bottom: 2px solid var(--sp-rule-ink);
+}
+
+/* ---- stats band ---- */
+
+.stat {
+  grid-column: span 3;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: clamp(24px, 3vw, 40px) var(--sp-gutter) clamp(24px, 3vw, 40px) 0;
+  border-bottom: 1px solid var(--sp-rule);
+}
+
+.stat:not(:first-child) {
+  padding-left: var(--sp-gutter);
+}
+
+.statValue {
+  font-size: clamp(2.4rem, 4.6vw, 4.5rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+  align-self: flex-start;
+  background-image: linear-gradient(var(--sp-yellow), var(--sp-yellow));
+  background-repeat: no-repeat;
+  background-size: 100% 0.12em;
+  background-position: 0 100%;
+  padding-bottom: 0.08em;
+}
+
+.statUnit {
+  font-size: 0.5em;
+  font-weight: 600;
+  vertical-align: 0.55em;
+  letter-spacing: -0.01em;
+  margin-left: 0.06em;
+}
+
+.statLabel {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--sp-ink-soft);
+}
+
+/* ---- section head ---- */
+
+.sectionHead {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding-block: 18px;
+  border-bottom: 1px solid var(--sp-rule);
+}
+
+.sectionHeadRight {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sp-ink-soft);
+}
+
+/* ---- panels ---- */
+
+.panels {
+  align-items: start;
+}
+
+.panel {
+  grid-column: span 4;
+  padding: clamp(24px, 3vw, 36px) var(--sp-gutter) clamp(32px, 4vw, 56px) 0;
+}
+
+.panel:not(:first-child) {
+  padding-left: var(--sp-gutter);
+}
+
+.panelHead {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 22px;
+}
+
+.panelNo {
+  font-size: clamp(2rem, 3vw, 2.9rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  background-image: linear-gradient(var(--sp-yellow), var(--sp-yellow));
+  background-repeat: no-repeat;
+  background-size: 100% 40%;
+  background-position: 0 74%;
+  font-variant-numeric: tabular-nums;
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+/* status squares */
+
+.sqDone {
+  width: 9px;
+  height: 9px;
+  background: var(--sp-ink);
+  flex: none;
+}
+
+.sqActive {
+  width: 9px;
+  height: 9px;
+  background: var(--sp-yellow-cta);
+  flex: none;
+}
+
+.sqNext {
+  width: 9px;
+  height: 9px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--sp-ink-soft);
+  flex: none;
+}
+
+/* campaigns */
+
+.campaignList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.campaign {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-block: 16px;
+  border-top: 1px solid var(--sp-rule);
+}
+
+.campaignName {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.campaignDetail {
+  font-size: 12.5px;
+  color: var(--sp-ink-soft);
+}
+
+.campaignMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+
+.campaignStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.progressTrack {
+  display: block;
+  height: 3px;
+  background: var(--sp-rule);
+  margin-top: 8px;
+}
+
+.progressFill {
+  display: block;
+  height: 100%;
+  background: var(--sp-ink);
+  border-right: 5px solid var(--sp-yellow-cta);
+}
+
+/* order steps */
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 9px 1fr;
+  column-gap: 14px;
+  row-gap: 2px;
+  align-items: baseline;
+  padding-block: 13px;
+  border-top: 1px solid var(--sp-rule);
+}
+
+.step[data-state='next'] .stepLabel {
+  color: var(--sp-ink-soft);
+}
+
+.stepLabel {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.step[data-state='active'] .stepLabel {
+  background-image: linear-gradient(var(--sp-yellow), var(--sp-yellow));
+  background-repeat: no-repeat;
+  background-size: 100% 38%;
+  background-position: 0 80%;
+  align-self: start;
+  justify-self: start;
+}
+
+.stepDetail {
+  grid-column: 2;
+  font-size: 12px;
+  color: var(--sp-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* tracking chart */
+
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 148px;
+  border-bottom: 1px solid var(--sp-rule-ink);
+}
+
+.chartCol {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  height: 100%;
+  position: relative;
+}
+
+.bar {
+  display: block;
+  background: var(--sp-ink);
+}
+
+.barCurrent {
+  display: block;
+  background: var(--sp-yellow);
+  box-shadow: inset 0 0 0 1px var(--sp-ink);
+}
+
+.chartTick {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  padding-top: 7px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sp-ink-soft);
+  text-align: center;
+}
+
+.chartStat {
+  margin: 40px 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.chartStatValue {
+  font-size: clamp(2rem, 3vw, 2.9rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.chartStatLabel {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--sp-ink-soft);
+  max-width: 20ch;
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .stat {
+    grid-column: span 2;
+  }
+
+  .stat:nth-child(odd) {
+    padding-left: 0;
+  }
+
+  .stat:nth-child(even) {
+    padding-left: var(--sp-gutter);
+  }
+
+  .panel {
+    grid-column: 1 / -1;
+    padding-left: 0;
+  }
+
+  .panel:not(:first-child) {
+    padding-left: 0;
+    border-top: 1px solid var(--sp-rule);
+  }
+}

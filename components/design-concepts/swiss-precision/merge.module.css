@@ -1,0 +1,116 @@
+/*
+ * TEMPORARY — dev-only concept route (round 2, "swiss-precision").
+ * Kinetic mail-merge headline: poster-scale grotesk, tight tracking,
+ * token highlights in logo yellow. All sizes in em so tokens can be reused
+ * at meta-line scale.
+ */
+
+.block {
+  padding-block: clamp(28px, 4.5vw, 56px) clamp(20px, 3vw, 36px);
+}
+
+.headline {
+  margin: 0;
+  font-size: clamp(2.4rem, 5.9vw, 6.3rem);
+  font-weight: 700;
+  letter-spacing: -0.042em;
+  line-height: 1.04;
+  color: var(--sp-ink);
+  max-width: 17ch;
+}
+
+.still {
+  white-space: pre-wrap;
+}
+
+.group {
+  white-space: nowrap;
+}
+
+/* ---- merge token ---- */
+
+.token {
+  position: relative;
+  display: inline-flex;
+  vertical-align: bottom;
+}
+
+.clip {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  padding-inline: 0.04em;
+  z-index: 1;
+}
+
+.value {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.hl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.02em;
+  background: var(--sp-yellow);
+  z-index: 0;
+}
+
+.hlStatic {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.02em;
+  height: 0.38em;
+  background: var(--sp-yellow);
+  z-index: 0;
+}
+
+/* ---- meta line under the headline ---- */
+
+.meta {
+  margin: clamp(20px, 2.6vw, 32px) 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--sp-ink-soft);
+}
+
+.metaCell {
+  display: inline-flex;
+  align-items: baseline;
+  padding-right: 20px;
+  margin-right: 20px;
+  border-right: 1px solid var(--sp-rule);
+  color: var(--sp-ink);
+}
+
+.metaCell:first-child::before {
+  content: '';
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  margin-right: 10px;
+  background: var(--sp-yellow);
+}
+
+.metaHint {
+  color: var(--sp-ink-soft);
+}
+
+@media (max-width: 900px) {
+  .headline {
+    max-width: none;
+  }
+
+  .metaCell {
+    padding-right: 12px;
+    margin-right: 12px;
+  }
+}
