@@ -1,0 +1,373 @@
+/* TEMPORARY — dev-only concept route (sunshine-pop): style-tile styles. */
+
+.tileGrid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.tileCard {
+  position: relative;
+  border: var(--bw, 3px) solid var(--ink);
+  border-radius: var(--r-md, 16px);
+  background: var(--card);
+  box-shadow: 7px 7px 0 0 var(--ink);
+  padding: 22px 24px;
+}
+
+.tileLabel {
+  display: inline-block;
+  font-family: var(--sp-font-mono), 'Spline Sans Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: 16px;
+}
+
+.spanSwatches {
+  grid-column: span 12;
+}
+
+.spanType {
+  grid-column: span 7;
+}
+
+.spanButtons {
+  grid-column: span 5;
+}
+
+.spanBadges {
+  grid-column: span 12;
+}
+
+.spanTable {
+  grid-column: span 12;
+}
+
+/* ---- swatches ---- */
+.swatchRow {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.swatch {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 12px;
+}
+
+.swatchColor {
+  position: relative;
+  height: 74px;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  display: grid;
+  place-items: end start;
+  padding: 7px;
+  box-shadow: 3px 3px 0 0 var(--ink);
+  transition: transform 0.24s var(--snap), box-shadow 0.24s var(--snap);
+}
+
+.swatch:hover .swatchColor {
+  transform: translate(-3px, -3px) rotate(-1.5deg);
+  box-shadow: 6px 6px 0 0 var(--ink);
+}
+
+.swatch:active .swatchColor {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 0 var(--ink);
+}
+
+.swatchBrand {
+  font-family: var(--sp-font-mono), 'Spline Sans Mono', monospace;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  border: 1.5px solid currentColor;
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+.swatchCopied {
+  position: absolute;
+  top: -12px;
+  right: -6px;
+  background: var(--ink);
+  color: var(--yl-logo);
+  font-family: var(--sp-font-mono), 'Spline Sans Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  border-radius: 7px;
+  padding: 3px 8px;
+  pointer-events: none;
+}
+
+.swatchName {
+  font-weight: 700;
+  font-size: 12.5px;
+  margin-top: 9px;
+}
+
+.swatchHex {
+  font-family: var(--sp-font-mono), 'Spline Sans Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+/* ---- type scale ---- */
+.typeRow {
+  display: grid;
+  gap: 2px;
+  padding: 12px 10px;
+  margin: 0 -10px;
+  border-radius: 12px;
+  border-bottom: 1.5px dashed rgba(34, 29, 17, 0.2);
+  transition: transform 0.22s var(--snap), background 0.15s ease;
+}
+
+.typeRow:hover {
+  transform: translateX(5px);
+  background: var(--tint);
+}
+
+.typeRow:last-child {
+  border-bottom: none;
+}
+
+.typeMeta {
+  font-family: var(--sp-font-mono), 'Spline Sans Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.typeDisplay {
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+}
+
+.typeH2 {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.06;
+}
+
+.typeH3 {
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.typeBody {
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 1.55;
+  max-width: 58ch;
+}
+
+.typeCaption {
+  font-family: var(--sp-font-mono), 'Spline Sans Mono', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---- buttons + controls panel ---- */
+.buttonCol {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.buttonNote {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  max-width: 34ch;
+  line-height: 1.5;
+}
+
+.controlSpecimens {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1.5px dashed rgba(34, 29, 17, 0.2);
+  width: 100%;
+}
+
+/* ---- badges shelf ---- */
+.badgeShelf {
+  display: flex;
+  gap: 28px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.badgeWrap {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 560px;
+}
+
+.badgeWrapLoose {
+  display: flex;
+  gap: 26px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* ---- dense table ---- */
+.tableHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.filterInput {
+  font: inherit;
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--ink);
+  background: var(--ground);
+  border: 2.5px solid var(--ink);
+  border-radius: 11px;
+  padding: 9px 14px;
+  min-width: 240px;
+  box-shadow: 3px 3px 0 0 var(--ink);
+  transition: box-shadow 0.22s var(--snap), transform 0.22s var(--snap), background 0.15s ease;
+}
+
+.filterInput::placeholder {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.filterInput:hover {
+  background: var(--card);
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 0 var(--ink);
+}
+
+.filterInput:focus {
+  outline: none;
+  background: var(--card);
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0 0 var(--yl-500);
+}
+
+.tableScroll {
+  overflow-x: auto;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.table th {
+  font-family: var(--sp-font-mono), 'Spline Sans Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--ink);
+  background: var(--tint);
+  border-bottom: 2.5px solid var(--ink);
+  padding: 11px 14px;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 10px 14px;
+  border-bottom: 1.5px solid rgba(34, 29, 17, 0.14);
+  white-space: nowrap;
+}
+
+.table tbody tr {
+  transition: transform 0.2s var(--snap), box-shadow 0.2s var(--snap), background 0.13s ease;
+}
+
+.table tbody tr:hover {
+  transform: translateX(4px);
+  background: var(--tint);
+  box-shadow: -4px 4px 0 0 var(--ink);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tdId {
+  font-family: var(--sp-font-mono), 'Spline Sans Mono', monospace;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.tdNum {
+  font-family: var(--sp-font-mono), 'Spline Sans Mono', monospace;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.statusDot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  vertical-align: middle;
+  margin-right: 7px;
+}
+
+.tableFoot {
+  margin-top: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 980px) {
+  .spanType,
+  .spanButtons {
+    grid-column: span 12;
+  }
+
+  .swatchRow {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .swatchRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
