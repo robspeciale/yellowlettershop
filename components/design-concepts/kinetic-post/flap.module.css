@@ -1,0 +1,199 @@
+/*
+ * TEMPORARY — dev-only concept route (round 3, "kinetic-post").
+ * Split-flap tile mechanics. Transforms + opacity only — the halves are
+ * absolutely positioned clips, the flip is rotateX on the GPU.
+ */
+
+.word {
+  display: inline-flex;
+  gap: 2px;
+  vertical-align: baseline;
+  perspective: 480px;
+}
+
+.tile {
+  --tile-bg: var(--kp-ink-2);
+  --tile-fg: var(--kp-paper);
+  --tile-w: 1.5ch;
+  --tile-h: 1.9em;
+  --flip-ms: 150ms;
+  position: relative;
+  display: inline-block;
+  width: var(--tile-w);
+  height: var(--tile-h);
+  line-height: var(--tile-h);
+  font-family: var(--kp-mono), ui-monospace, monospace;
+  font-weight: 600;
+  text-align: center;
+  background: var(--tile-bg);
+  color: var(--tile-fg);
+  box-shadow: inset 0 0 0 1px var(--kp-ink-3);
+  transform-style: preserve-3d;
+}
+
+.still {
+  position: relative;
+  z-index: 1;
+}
+
+.halfTop,
+.halfBottom,
+.flapTop,
+.flapBottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  overflow: hidden;
+  background: var(--tile-bg);
+  backface-visibility: hidden;
+}
+
+.halfTop,
+.flapTop {
+  top: 0;
+}
+
+.halfBottom,
+.flapBottom {
+  bottom: 0;
+}
+
+.glyph {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--tile-h);
+  line-height: var(--tile-h);
+}
+
+.halfTop .glyph,
+.flapTop .glyph {
+  top: 0;
+}
+
+.halfBottom .glyph,
+.flapBottom .glyph {
+  bottom: 0;
+}
+
+/* subtle plate shading so the halves read as separate flaps */
+.halfTop::after,
+.flapTop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+
+.flapTop {
+  z-index: 2;
+  transform-origin: bottom;
+  animation: kpFlapDown var(--flip-ms) ease-in var(--fd, 0ms) both;
+}
+
+.flapBottom {
+  z-index: 2;
+  transform-origin: top;
+  animation: kpFlapUp var(--flip-ms) ease-out calc(var(--fd, 0ms) + var(--flip-ms)) both;
+}
+
+@keyframes kpFlapDown {
+  from {
+    transform: rotateX(0deg);
+  }
+  to {
+    transform: rotateX(-90deg);
+  }
+}
+
+@keyframes kpFlapUp {
+  from {
+    transform: rotateX(90deg);
+  }
+  to {
+    transform: rotateX(0deg);
+  }
+}
+
+.gap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  margin-top: -0.5px;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.flash {
+  position: absolute;
+  inset: 0;
+  background: var(--kp-yellow);
+  opacity: 0;
+  animation: kpFlash 460ms ease-out var(--fd, 0ms) both;
+  z-index: 4;
+  pointer-events: none;
+}
+
+@keyframes kpFlash {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---- variants ---- */
+
+.wordBoard .tile {
+  --tile-w: clamp(16px, 1.5vw, 22px);
+  --tile-h: clamp(26px, 2.4vw, 34px);
+  font-size: clamp(12px, 1.15vw, 16px);
+}
+
+.wordYellow .tile {
+  --tile-bg: var(--kp-yellow);
+  --tile-fg: var(--kp-ink);
+  box-shadow: inset 0 0 0 1px var(--kp-yellow-cta);
+}
+
+.wordYellow .tile .gap {
+  background: rgba(16, 17, 19, 0.35);
+}
+
+.wordToken .tile {
+  --tile-bg: var(--kp-yellow);
+  --tile-fg: var(--kp-ink);
+  --tile-w: 0.82em;
+  --tile-h: 1.06em;
+  --flip-ms: 60ms;
+  font-size: 0.86em;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(16, 17, 19, 0.18);
+}
+
+.wordToken .tile .gap {
+  background: rgba(16, 17, 19, 0.28);
+}
+
+.wordToken {
+  gap: 0.045em;
+  transform: translateY(-0.045em);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flapTop,
+  .flapBottom,
+  .flash {
+    animation: none;
+    display: none;
+  }
+}

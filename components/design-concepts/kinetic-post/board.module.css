@@ -1,0 +1,355 @@
+/*
+ * TEMPORARY — dev-only concept route (round 3, "kinetic-post").
+ * The split-flap dispatch board: one ink machine hanging on the white
+ * grid. Row hover slides a yellow edge in; click flips the manifest open.
+ */
+
+.section {
+  padding-block: 56px 84px;
+  scroll-margin-top: 76px;
+}
+
+.head {
+  position: relative;
+  z-index: 1;
+  padding-bottom: 28px;
+}
+
+.boardWrap {
+  position: relative;
+  z-index: 1;
+}
+
+.board {
+  background: var(--kp-ink);
+  color: var(--kp-paper);
+  box-shadow: 10px 10px 0 0 var(--kp-yellow);
+}
+
+.marquee {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--kp-ink-3);
+  font-family: var(--kp-mono), ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.marqueeTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--kp-yellow);
+  font-weight: 600;
+}
+
+.blinker {
+  width: 8px;
+  height: 8px;
+  background: var(--kp-yellow);
+  animation: kpBlink 1.6s steps(1) infinite;
+}
+
+@keyframes kpBlink {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+.marqueeClock {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* ---- rows ---- */
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 92px minmax(180px, 1fr) max-content 84px 72px max-content 30px;
+  align-items: center;
+  gap: 18px;
+  padding: 13px 22px;
+  font-family: var(--kp-mono), ui-monospace, monospace;
+  font-size: 13px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--kp-ink-3);
+  transition: background-color 0.18s var(--kp-ease);
+  text-align: left;
+}
+
+.headerRow {
+  cursor: default;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+  padding-block: 10px;
+}
+
+.row[role='button']:hover,
+.row[role='button']:focus-visible {
+  background: #1c1e24;
+}
+
+.row[role='button']:focus-visible {
+  outline: 2px solid var(--kp-yellow-500);
+  outline-offset: -2px;
+}
+
+.row[role='button']:active {
+  background: #24262d;
+}
+
+.edge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: -1px;
+  width: 4px;
+  background: var(--kp-yellow);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 0.24s var(--kp-ease);
+}
+
+.row[role='button']:hover .edge,
+.row[role='button']:focus-visible .edge,
+.rowGroup[data-open='true'] .edge {
+  transform: scaleY(1);
+}
+
+.ref {
+  color: rgba(255, 255, 255, 0.72);
+  letter-spacing: 0.06em;
+  transition: color 0.18s var(--kp-ease);
+}
+
+.row[role='button']:hover .ref,
+.rowGroup[data-open='true'] .ref {
+  color: var(--kp-yellow);
+}
+
+.campaign {
+  font-family: var(--kp-sans), Archivo, sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.colNum {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pieces {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.drop {
+  color: rgba(255, 255, 255, 0.72);
+  letter-spacing: 0.08em;
+}
+
+.chev {
+  justify-self: end;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--kp-yellow);
+  box-shadow: inset 0 0 0 1px var(--kp-ink-3);
+  transition: transform 0.3s var(--kp-ease), background-color 0.2s var(--kp-ease);
+}
+
+.rowGroup[data-open='true'] .chev {
+  transform: rotate(45deg);
+  background: rgba(251, 211, 100, 0.12);
+}
+
+/* ---- status tile tints (tile fg via CSS var) ---- */
+
+.stProof {
+  --tile-fg: rgba(255, 255, 255, 0.85);
+}
+
+.stPrinting {
+  --tile-fg: var(--kp-yellow-400);
+}
+
+.stTransit {
+  --tile-fg: var(--kp-yellow);
+}
+
+.stDelivered {
+  --tile-fg: var(--kp-ink);
+}
+
+/* ---- click-to-flip manifest detail ---- */
+
+.detailWrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.42s var(--kp-ease);
+}
+
+.rowGroup[data-open='true'] .detailWrap {
+  grid-template-rows: 1fr;
+}
+
+.detailClip {
+  overflow: hidden;
+  min-height: 0;
+  perspective: 900px;
+}
+
+.detail {
+  margin: 0 22px 18px;
+  padding: 18px 20px;
+  background: #1b1d23;
+  box-shadow: inset 0 0 0 1px var(--kp-ink-3), inset 4px 0 0 0 var(--kp-yellow);
+  transform: rotateX(-38deg);
+  transform-origin: top;
+  opacity: 0;
+  transition: transform 0.42s var(--kp-ease), opacity 0.3s var(--kp-ease);
+}
+
+.rowGroup[data-open='true'] .detail {
+  transform: rotateX(0deg);
+  opacity: 1;
+}
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px 28px;
+  margin: 0 0 16px;
+}
+
+.detailPair {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.detailGrid dt {
+  font-family: var(--kp-mono), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+  margin-bottom: 3px;
+}
+
+.detailGrid dd {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.progressLabel {
+  font-family: var(--kp-mono), ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--kp-yellow);
+  white-space: nowrap;
+}
+
+.progressTrack {
+  flex: 1;
+  height: 6px;
+  background: var(--kp-ink-3);
+  overflow: hidden;
+}
+
+.progressBar {
+  display: block;
+  height: 100%;
+  background: var(--kp-yellow);
+  transform-origin: left;
+  transition: transform 0.6s var(--kp-ease);
+}
+
+/* ---- legend ---- */
+
+.legend {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 22px;
+  font-family: var(--kp-mono), ui-monospace, monospace;
+}
+
+.legendCells {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.legendCell {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  padding: 5px 8px;
+  box-shadow: inset 0 0 0 1px var(--kp-ink-3);
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.legendCell:last-child {
+  background: var(--kp-yellow);
+  color: var(--kp-ink);
+  box-shadow: none;
+}
+
+.legendHint {
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+@media (max-width: 1080px) {
+  .row {
+    grid-template-columns: 80px minmax(120px, 1fr) max-content max-content 26px;
+  }
+
+  .colNum,
+  .drop {
+    display: none;
+  }
+
+  .headerRow span:nth-child(4),
+  .headerRow span:nth-child(5) {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .row {
+    grid-template-columns: minmax(90px, 1fr) max-content 26px;
+  }
+
+  .ref,
+  .dest {
+    display: none;
+  }
+
+  .headerRow span:nth-child(1),
+  .headerRow span:nth-child(3) {
+    display: none;
+  }
+}

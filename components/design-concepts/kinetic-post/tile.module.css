@@ -1,0 +1,296 @@
+/*
+ * TEMPORARY — dev-only concept route (round 3, "kinetic-post").
+ * Style tile + dense table styles.
+ */
+
+.tile {
+  padding-block: 56px 72px;
+  border-top: 2px solid var(--kp-ink);
+  scroll-margin-top: 76px;
+}
+
+.head {
+  position: relative;
+  z-index: 1;
+  padding-bottom: 34px;
+}
+
+.blockFull {
+  grid-column: 1 / -1;
+  padding-block: 22px 34px;
+}
+
+.blockHalf {
+  grid-column: span 6;
+  padding-block: 22px 34px;
+}
+
+.blockTitle {
+  margin: 0 0 20px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+/* ---- swatches with flap-flip chips ---- */
+
+.swatches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 20px 16px;
+}
+
+.swatch {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: default;
+}
+
+.swatch:focus-visible {
+  outline: 2px solid var(--kp-yellow-500);
+  outline-offset: 3px;
+}
+
+.chipFlip {
+  display: block;
+  height: 62px;
+  perspective: 600px;
+  margin-bottom: 6px;
+}
+
+.chipInner {
+  position: relative;
+  display: block;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.45s var(--kp-ease);
+}
+
+.swatch:hover .chipInner,
+.swatch:focus-visible .chipInner {
+  transform: rotateX(180deg);
+}
+
+.chipFace,
+.chipBack {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  box-shadow: inset 0 0 0 1px var(--kp-rule);
+}
+
+.chipFace[data-light-ink='true'] {
+  box-shadow: none;
+}
+
+.chipBack {
+  transform: rotateX(180deg);
+  background: var(--kp-ink);
+  color: var(--kp-yellow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--kp-mono), ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.swatchName {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.swatchHex {
+  font-family: var(--kp-mono), ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--kp-ink-soft);
+}
+
+.swatchNote {
+  font-size: 11px;
+  color: var(--kp-ink-soft);
+}
+
+/* ---- buttons block ---- */
+
+.buttonRow {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-items: flex-start;
+}
+
+.buttonSpec {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.specLine {
+  font-size: 11.5px;
+  color: var(--kp-ink-soft);
+}
+
+/* ---- motion rules ---- */
+
+.motionList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--kp-rule);
+}
+
+.motionRow {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 18px;
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--kp-rule);
+  transition: background-color 0.18s var(--kp-ease), transform 0.18s var(--kp-ease);
+}
+
+.motionRow:hover {
+  background: var(--kp-paper-2);
+  transform: translateX(4px);
+}
+
+.motionName {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.motionSpec {
+  font-family: var(--kp-mono), ui-monospace, monospace;
+  font-size: 11.5px;
+  color: var(--kp-ink-soft);
+}
+
+/* ---- type scale ---- */
+
+.typeList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--kp-rule);
+}
+
+.typeRow {
+  display: grid;
+  grid-template-columns: 96px 1fr max-content;
+  align-items: baseline;
+  gap: 24px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--kp-rule);
+  transition: background-color 0.18s var(--kp-ease);
+  position: relative;
+}
+
+.typeRow::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--kp-yellow-cta);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 0.24s var(--kp-ease);
+}
+
+.typeRow:hover,
+.typeRow:focus-visible {
+  background: var(--kp-paper-2);
+}
+
+.typeRow:hover::before,
+.typeRow:focus-visible::before {
+  transform: scaleY(1);
+}
+
+.typeRow:focus-visible {
+  outline: 2px solid var(--kp-yellow-500);
+  outline-offset: -2px;
+}
+
+.typeRole {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--kp-ink-soft);
+}
+
+.typeSample {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.typeSpec {
+  font-family: var(--kp-mono), ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--kp-ink-soft);
+  white-space: nowrap;
+}
+
+.tPoster {
+  font-size: clamp(30px, 4.4vw, 58px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+}
+
+.tDisplay {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.tHeading {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.tBody {
+  font-size: 15.5px;
+  line-height: 1.65;
+}
+
+.tNumeral {
+  font-family: var(--kp-mono), ui-monospace, monospace;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tLabel {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 900px) {
+  .blockHalf {
+    grid-column: 1 / -1;
+  }
+
+  .typeRow {
+    grid-template-columns: 80px 1fr;
+  }
+
+  .typeSpec {
+    display: none;
+  }
+}
