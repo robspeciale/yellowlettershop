@@ -1,0 +1,211 @@
+/* signal-yellow concept — mail-piece faces riding the conveyor (letter +
+   postcard). Pure CSS: stamps, postmarks, barcodes, address blocks. */
+
+/* ---- letter face ------------------------------------------------------- */
+
+.letter {
+  display: flex;
+  flex-direction: column;
+  width: 226px;
+  height: 148px;
+  padding: 10px 12px;
+  background: var(--sy-white);
+  border: 2px solid var(--sy-ink);
+}
+
+.letterHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.returnAddr {
+  font-family: var(--sy-mono);
+  font-size: 6.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+  color: var(--sy-muted);
+}
+
+.frankZone {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.priority {
+  align-self: center;
+  padding: 2px 5px;
+  border: 1.5px dashed var(--sy-red);
+  color: var(--sy-red);
+  font-family: var(--sy-mono);
+  font-size: 7px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  transform: rotate(-5deg);
+}
+
+.stamp {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 7px 4px;
+  background: var(--sy-yellow-400);
+  border: 1px solid var(--sy-ink);
+  box-shadow: inset 0 0 0 1.5px var(--sy-yellow-400), inset 0 0 0 2.5px var(--sy-ink);
+  font-family: var(--sy-display);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--sy-ink);
+}
+
+.stamp b {
+  font-family: var(--sy-mono);
+  font-size: 7px;
+  font-weight: 600;
+}
+
+.postmark {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  margin-left: -14px;
+  margin-top: 2px;
+  border: 1.5px solid rgba(26, 21, 15, 0.55);
+  border-radius: 50%;
+}
+
+.postmark::after {
+  content: '';
+  position: absolute;
+  top: 9px;
+  left: 22px;
+  width: 22px;
+  height: 9px;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(26, 21, 15, 0.5) 0 1.5px,
+    transparent 1.5px 4.5px
+  );
+}
+
+.addrBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: auto 0 0 26px;
+  font-family: var(--sy-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.04em;
+  color: var(--sy-ink-2);
+}
+
+.addrName {
+  font-family: var(--sy-body);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--sy-ink);
+}
+
+.pieceFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.barcode {
+  display: block;
+  flex: 1;
+  height: 12px;
+  color: var(--sy-ink);
+  background:
+    repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 6px),
+    repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 13px);
+}
+
+.tracking {
+  font-family: var(--sy-mono);
+  font-size: 7.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--sy-muted);
+  white-space: nowrap;
+}
+
+/* ---- postcard face ------------------------------------------------------ */
+
+.postcard {
+  display: flex;
+  width: 250px;
+  height: 138px;
+  background: var(--sy-white);
+  border: 2px solid var(--sy-ink);
+}
+
+.postcardFace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 45%;
+  padding: 8px;
+  background: var(--sy-yellow-400);
+  border-right: 2px solid var(--sy-ink);
+}
+
+.postcardWord {
+  font-family: var(--sy-display);
+  font-size: 20px;
+  line-height: 0.95;
+  text-transform: uppercase;
+  color: var(--sy-ink);
+}
+
+.postcardRule {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 26px;
+  height: 8px;
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--sy-ink) 0 2px,
+    transparent 2px 5px
+  );
+}
+
+.postcardBack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 8px 10px;
+}
+
+.stampSmall {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 26px;
+  background: var(--sy-yellow-400);
+  border: 1px solid var(--sy-ink);
+  box-shadow: inset 0 0 0 1.5px var(--sy-yellow-400), inset 0 0 0 2.5px var(--sy-ink);
+}
+
+.addrBlockSm {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: auto 0 6px 8px;
+  font-family: var(--sy-mono);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  color: var(--sy-ink-2);
+}

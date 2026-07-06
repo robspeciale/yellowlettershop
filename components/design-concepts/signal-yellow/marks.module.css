@@ -1,0 +1,154 @@
+/* signal-yellow concept — shared marks: section tags, barcodes, waybill
+   corner ticks, status chips, stamp chips. Tokens inherit from page shell. */
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--sy-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--sy-ink);
+}
+
+.tagBox {
+  width: 10px;
+  height: 10px;
+  background: var(--sy-yellow-500);
+  outline: 2px solid var(--sy-ink);
+  outline-offset: 2px;
+}
+
+/* Two overlapping repeating gradients read as an irregular code39-ish bar
+   pattern without any assets. Uses currentColor so it recolors per zone. */
+.barcode {
+  display: inline-block;
+  background:
+    repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 6px),
+    repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 13px);
+}
+
+.ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ticks i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 0 solid var(--sy-ink);
+}
+
+.ticks i:nth-child(1) {
+  top: 0;
+  left: 0;
+  border-top-width: 2px;
+  border-left-width: 2px;
+}
+
+.ticks i:nth-child(2) {
+  top: 0;
+  right: 0;
+  border-top-width: 2px;
+  border-right-width: 2px;
+}
+
+.ticks i:nth-child(3) {
+  bottom: 0;
+  left: 0;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+}
+
+.ticks i:nth-child(4) {
+  bottom: 0;
+  right: 0;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
+}
+
+/* ---- status chips ---------------------------------------------------- */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1.5px solid var(--sy-ink);
+  font-family: var(--sy-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sy-ink);
+  background: var(--sy-white);
+  white-space: nowrap;
+}
+
+.status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sy-ink);
+}
+
+.status[data-status='proof'] {
+  background: var(--sy-yellow);
+}
+
+.status[data-status='proof'] i {
+  background: var(--sy-ink);
+}
+
+.status[data-status='printing'] {
+  background: var(--sy-ink);
+  color: var(--sy-yellow-400);
+}
+
+.status[data-status='printing'] i {
+  background: var(--sy-yellow-400);
+}
+
+.status[data-status='transit'] i {
+  background: var(--sy-yellow-500);
+}
+
+.status[data-status='delivered'] i {
+  background: var(--sy-green);
+}
+
+.status[data-status='exception'] {
+  border-color: var(--sy-red);
+  color: var(--sy-red);
+}
+
+.status[data-status='exception'] i {
+  background: var(--sy-red);
+}
+
+/* ---- stamp chip ------------------------------------------------------- */
+
+.stampChip {
+  display: inline-flex;
+  padding: 3px;
+  background: var(--sy-yellow-400);
+  border: 1.5px solid var(--sy-ink);
+}
+
+.stampChipInner {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px dashed var(--sy-ink);
+  font-family: var(--sy-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sy-ink);
+  white-space: nowrap;
+}
