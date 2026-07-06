@@ -1,0 +1,219 @@
+/* TEMPORARY — dev-only concept route (sunshine-brutalist): style-tile styles. */
+
+.tileGrid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.tileCard {
+  border: 2.5px solid var(--ink);
+  border-radius: var(--r-md, 14px);
+  background: var(--card);
+  box-shadow: 6px 6px 0 0 var(--ink);
+  padding: 20px 22px 22px;
+}
+
+.tileLabel {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  background: var(--ink);
+  color: var(--yl-logo);
+  border-radius: 7px;
+  padding: 4px 10px;
+  margin-bottom: 16px;
+}
+
+.spanSwatches { grid-column: span 12; }
+.spanType { grid-column: span 7; }
+.spanButtons { grid-column: span 5; }
+.spanBadges { grid-column: span 12; }
+.spanTable { grid-column: span 12; }
+
+.badgeShelf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px 48px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ---- swatches ---- */
+.swatchRow {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.swatch {
+  border: 2px solid var(--ink);
+  border-radius: 11px;
+  overflow: hidden;
+  background: var(--card);
+}
+
+.swatchColor {
+  height: 64px;
+  display: flex;
+  align-items: flex-end;
+  padding: 6px 8px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.swatchBrand {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  border: 1.5px solid currentColor;
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+.swatchName {
+  padding: 7px 9px 2px;
+  font-weight: 700;
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+
+.swatchHex {
+  padding: 0 9px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  letter-spacing: 0.04em;
+}
+
+/* ---- type scale ---- */
+.typeRow {
+  display: grid;
+  grid-template-columns: 118px 1fr;
+  gap: 18px;
+  align-items: baseline;
+  padding: 12px 0;
+  border-bottom: 1.5px dashed rgba(34, 29, 17, 0.22);
+}
+
+.typeRow:last-child { border-bottom: none; }
+
+.typeMeta {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+.typeDisplay { font-weight: 800; font-size: 46px; line-height: 1; letter-spacing: -0.02em; }
+.typeH2 { font-weight: 800; font-size: 30px; line-height: 1.05; letter-spacing: -0.015em; }
+.typeH3 { font-weight: 700; font-size: 21px; line-height: 1.15; }
+.typeBody { font-weight: 500; font-size: 16px; line-height: 1.55; max-width: 46ch; }
+.typeCaption {
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+/* ---- buttons + badges panels ---- */
+.buttonCol {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.buttonNote {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.badgeWrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+}
+
+.badgeWrapLoose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 26px 30px;
+  align-items: center;
+}
+
+/* ---- dense table (the quiet proof) ---- */
+.tableScroll { overflow-x: auto; }
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 560px;
+}
+
+.table th {
+  text-align: left;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-size: 10.5px;
+  color: var(--ink-soft);
+  padding: 9px 12px;
+  border-bottom: 2px solid var(--ink);
+  background: var(--tint);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(34, 29, 17, 0.14);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.table tbody tr:last-child td { border-bottom: none; }
+
+.table tbody tr:hover { background: rgba(251, 211, 100, 0.18); }
+
+.tdId { font-weight: 700; }
+
+.tdNum {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tableFoot {
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 1100px) {
+  .swatchRow { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+@media (max-width: 980px) {
+  .spanType,
+  .spanButtons,
+  .spanBadges,
+  .spanTable {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 560px) {
+  .swatchRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .typeRow {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}
