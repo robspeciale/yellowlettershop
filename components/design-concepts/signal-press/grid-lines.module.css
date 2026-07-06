@@ -1,0 +1,27 @@
+/* TEMPORARY — dev-only concept route (round 3, "signal-press"). */
+
+.gridLines {
+  position: absolute;
+  inset: 0 var(--pr-margin);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.gridLines span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--pr-rule);
+}
+
+.gridLines[data-dark='true'] span {
+  background: rgba(22, 21, 15, 0.14);
+}
+
+@media (max-width: 900px) {
+  .gridLines span:nth-child(3n + 2),
+  .gridLines span:nth-child(3n + 3) {
+    display: none;
+  }
+}
