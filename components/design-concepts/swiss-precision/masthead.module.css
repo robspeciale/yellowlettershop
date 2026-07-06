@@ -1,0 +1,93 @@
+/* TEMPORARY — dev-only concept route (round 2, "swiss-precision"). */
+
+.masthead {
+  border-bottom: 1px solid var(--sp-rule-ink);
+  background: var(--sp-paper);
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 48px);
+  min-height: 64px;
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.nav {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(12px, 2vw, 28px);
+  margin-right: auto;
+}
+
+.navItem {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 64px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sp-ink-soft);
+  text-decoration: none;
+}
+
+.navItem::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 3px;
+  background: var(--sp-yellow-cta);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.24s cubic-bezier(0.65, 0, 0.15, 1);
+}
+
+.navItem:hover,
+.navItem:focus-visible {
+  color: var(--sp-ink);
+}
+
+.navItem:hover::after,
+.navItem:focus-visible::after {
+  transform: scaleX(1);
+  background: var(--sp-yellow-hover);
+}
+
+.navItemActive {
+  composes: navItem;
+  color: var(--sp-ink);
+}
+
+.navItemActive::after {
+  transform: scaleX(1);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+@media (max-width: 900px) {
+  .nav {
+    display: none;
+  }
+
+  .inner {
+    justify-content: space-between;
+  }
+}

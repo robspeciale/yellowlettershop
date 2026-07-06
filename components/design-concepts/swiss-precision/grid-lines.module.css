@@ -1,0 +1,32 @@
+/* TEMPORARY — dev-only concept route (round 2, "swiss-precision"). */
+
+.lines {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.cell {
+  border-left: 1px solid var(--sp-rule);
+}
+
+.lines .cell:first-child {
+  border-left-color: transparent;
+}
+
+.strong .cell {
+  border-left-color: #d6d9de;
+}
+
+@media (max-width: 900px) {
+  .lines {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .cell:nth-child(n + 5) {
+    display: none;
+  }
+}
