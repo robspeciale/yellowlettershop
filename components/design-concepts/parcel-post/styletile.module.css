@@ -1,0 +1,322 @@
+/*
+ * TEMPORARY — dev-only concept route (round 4, "parcel-post").
+ * Packing-slip style tile: tape swatches with hex labels, the label
+ * type scale, button specimens incl. hover/pressed, and a quiet dense
+ * postage rate card.
+ */
+
+.section {
+  padding: 20px 0 80px;
+}
+
+.header {
+  margin-bottom: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--pp-font-display);
+  font-size: clamp(38px, 5vw, 62px);
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--pp-ink);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.cell {
+  composes: panel from './tokens.module.css';
+  padding: 18px;
+}
+
+.cellHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-bottom: 1.5px solid var(--pp-ink);
+  padding-bottom: 8px;
+  margin-bottom: 16px;
+}
+
+.cellTitle {
+  font-family: var(--pp-font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.cellMeta {
+  font-family: var(--pp-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--pp-ink-faint);
+}
+
+.spanSwatch { grid-column: span 7; }
+.spanType { grid-column: span 5; }
+.spanBtns { grid-column: span 5; }
+.spanTable { grid-column: span 7; }
+
+@media (max-width: 980px) {
+  .spanSwatch, .spanType, .spanBtns, .spanTable {
+    grid-column: span 12;
+  }
+}
+
+/* ---- Swatches ---- */
+
+.swatchRow {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 700px) {
+  .swatchRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.swatch {
+  appearance: none;
+  border: 1.5px solid var(--pp-ink);
+  background: var(--pp-label);
+  cursor: pointer;
+  padding: 0 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-align: left;
+  color: var(--pp-ink);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.swatch:hover {
+  transform: translateY(-4px) rotate(-1deg);
+  box-shadow: var(--pp-shadow-lift);
+}
+
+.swatch:active {
+  transform: translateY(0) rotate(0deg);
+}
+
+.swatchTape {
+  height: 44px;
+  margin: 6px 6px 0;
+  clip-path: polygon(
+    1.5% 14%, 0% 38%, 1% 62%, 0.4% 86%, 2.5% 100%,
+    97.5% 100%, 99.6% 78%, 98.8% 52%, 100% 26%, 97.8% 0%, 2% 2%
+  );
+  box-shadow: inset 0 -6px 10px rgba(38, 25, 12, 0.12);
+}
+
+.swatchName {
+  font-family: var(--pp-font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0 9px;
+}
+
+.swatchHex {
+  font-family: var(--pp-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  padding: 0 9px;
+  color: var(--pp-ink-soft);
+}
+
+.swatchNote {
+  font-size: 10.5px;
+  padding: 0 9px;
+  color: var(--pp-ink-faint);
+}
+
+.materialRow {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 700px) {
+  .materialRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- Type scale ---- */
+
+.typeRow {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 0;
+  border-bottom: 1px dashed rgba(38, 25, 12, 0.25);
+}
+
+.typeRow:last-child {
+  border-bottom: none;
+}
+
+.typeMeta {
+  font-family: var(--pp-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pp-ink-faint);
+}
+
+.typeDisplayXL {
+  font-family: var(--pp-font-display);
+  font-weight: 700;
+  font-size: 44px;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.typeDisplayM {
+  font-family: var(--pp-font-display);
+  font-weight: 600;
+  font-size: 26px;
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+
+.typeBody {
+  font-family: var(--pp-font-body);
+  font-size: 15px;
+  line-height: 1.55;
+  max-width: 46ch;
+}
+
+.typeMono {
+  font-family: var(--pp-font-mono);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+}
+
+/* ---- Button specimens ---- */
+
+.btnRows {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.btnRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.stateTag {
+  font-family: var(--pp-font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pp-ink-faint);
+  width: 64px;
+  flex: none;
+}
+
+/* Static specimen modifiers mirroring hover/pressed */
+.specTapeHover {
+  filter: saturate(1.25) brightness(1.03);
+  transform: rotate(0deg) translateY(-2px);
+}
+
+.specTapePressed {
+  transform: rotate(-1.2deg) scaleX(1.02) scaleY(0.94) translateY(1px);
+}
+
+.specStampHover {
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0 rgba(38, 25, 12, 0.3);
+  background: #fff;
+}
+
+.specStampPressed {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 rgba(38, 25, 12, 0.3);
+}
+
+/* ---- Quiet rate table ---- */
+
+.rateTableWrap {
+  overflow-x: auto;
+}
+
+.rateTable {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.rateTable th {
+  font-family: var(--pp-font-mono);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-align: right;
+  color: var(--pp-ink-faint);
+  padding: 6px 10px;
+  border-bottom: 1.5px solid var(--pp-ink);
+}
+
+.rateTable th:first-child,
+.rateTable th:nth-child(2) {
+  text-align: left;
+}
+
+.rateTable td {
+  padding: 7px 10px;
+  text-align: right;
+  font-family: var(--pp-font-mono);
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid rgba(38, 25, 12, 0.12);
+  white-space: nowrap;
+}
+
+.rateTable td:first-child {
+  text-align: left;
+  font-family: var(--pp-font-body);
+  font-weight: 600;
+}
+
+.rateTable td:nth-child(2) {
+  text-align: left;
+  color: var(--pp-ink-soft);
+  font-family: var(--pp-font-body);
+}
+
+.rateTable tbody tr {
+  transition: background-color 140ms ease;
+}
+
+.rateTable tbody tr:hover {
+  background: rgba(251, 211, 100, 0.16);
+}
+
+.rateFoot {
+  margin-top: 10px;
+  font-family: var(--pp-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pp-ink-faint);
+}

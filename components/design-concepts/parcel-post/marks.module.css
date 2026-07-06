@@ -1,0 +1,140 @@
+/*
+ * TEMPORARY — dev-only concept route (round 4, "parcel-post").
+ * Handling marks: THIS SIDE UP (interactive), FRAGILE stamp, and the
+ * scannable barcode (bars + sweep light on hover).
+ */
+
+/* ---- THIS SIDE UP ---- */
+
+.sideUp {
+  appearance: none;
+  background: transparent;
+  border: 2.5px solid var(--pp-ink);
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 14px 8px;
+  color: var(--pp-ink);
+  will-change: transform;
+}
+
+.sideUpArrows {
+  display: flex;
+  gap: 14px;
+  font-family: var(--pp-font-display);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.sideUpText {
+  font-family: var(--pp-font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sideUpHint {
+  font-family: var(--pp-font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pp-ink-faint);
+  margin-top: 4px;
+}
+
+/* ---- FRAGILE stamp ---- */
+
+.fragile {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 6px 16px;
+  border: 3px solid var(--pp-ink);
+  color: var(--pp-ink);
+  font-family: var(--pp-font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+.fragileWord {
+  font-size: 21px;
+  letter-spacing: 0.3em;
+  margin-right: -0.3em;
+}
+
+.fragileSub {
+  font-family: var(--pp-font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.2em;
+}
+
+/* ---- Barcode ---- */
+
+.barcode {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+
+.bars {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+}
+
+.bar {
+  background: var(--pp-ink);
+  flex: none;
+}
+
+.gap {
+  flex: none;
+}
+
+/* Scan-sweep: a yellow light band crosses the bars on hover */
+.sweep {
+  position: absolute;
+  inset: -8% 0;
+  width: 26%;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(250, 204, 21, 0.85) 48%,
+    rgba(251, 211, 100, 0.35) 62%,
+    transparent 100%
+  );
+  mix-blend-mode: multiply;
+  transform: translateX(-160%);
+  pointer-events: none;
+}
+
+:global(.pp-scan-host):hover .sweep,
+.barcode:hover .sweep {
+  transition: transform 620ms cubic-bezier(0.4, 0, 0.2, 1);
+  transform: translateX(480%);
+}
+
+.barcodeCode {
+  margin-top: 3px;
+  font-family: var(--pp-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.28em;
+  color: var(--pp-ink);
+  text-align: center;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(.pp-scan-host):hover .sweep,
+  .barcode:hover .sweep {
+    transition: none;
+    transform: translateX(-160%);
+  }
+}

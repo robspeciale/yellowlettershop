@@ -1,0 +1,134 @@
+/*
+ * TEMPORARY — dev-only concept route (round 4, "parcel-post").
+ * Dock-office masthead: kraft bar, stencilled wordmark plate, nav links
+ * that get a packing-tape swipe behind the label on hover.
+ */
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 80;
+  background: rgba(201, 163, 119, 0.92);
+  backdrop-filter: blur(6px);
+  border-bottom: 2px solid var(--pp-ink);
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 0;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: var(--pp-ink);
+}
+
+.brandPlate {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--pp-tape);
+  border: 2px solid var(--pp-ink);
+  box-shadow: 2.5px 2.5px 0 rgba(38, 25, 12, 0.3);
+  font-family: var(--pp-font-display);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.brand:hover .brandPlate {
+  transform: rotate(-4deg);
+  box-shadow: 4px 4px 0 rgba(38, 25, 12, 0.32);
+}
+
+.brandText {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+
+.brandName {
+  font-family: var(--pp-font-display);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.brandSub {
+  font-family: var(--pp-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--pp-ink-soft);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.link {
+  position: relative;
+  display: inline-block;
+  padding: 9px 14px;
+  font-family: var(--pp-font-display);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--pp-ink);
+  isolation: isolate;
+}
+
+/* Tape swipe: a small angled tape piece scales in behind the label */
+.link::before {
+  content: '';
+  position: absolute;
+  inset: 4px 2px;
+  z-index: -1;
+  background: linear-gradient(
+    180deg,
+    rgba(251, 211, 100, 0.95),
+    rgba(224, 180, 49, 0.9)
+  );
+  clip-path: polygon(2% 8%, 98% 0%, 100% 88%, 0% 100%);
+  transform: scaleX(0) rotate(-2deg);
+  transform-origin: left center;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.link:hover::before,
+.linkActive::before {
+  transform: scaleX(1) rotate(-2deg);
+}
+
+.link:active {
+  transform: translateY(1.5px);
+}
+
+.cta {
+  display: none;
+}
+
+@media (min-width: 860px) {
+  .cta {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 720px) {
+  .nav {
+    display: none;
+  }
+}

@@ -1,0 +1,213 @@
+/*
+ * TEMPORARY — dev-only concept route (round 4, "parcel-post").
+ * Design tokens + shared surfaces: kraft-cardboard ground (fiber noise),
+ * corrugation edge motifs, shipping-label panels, stencil utilities,
+ * perforation-dashed focus rings. Everything scoped under .root.
+ */
+
+.root {
+  /* Brand yellows (owner logo family) */
+  --pp-tape: #fbd364;
+  --pp-tape-2: #f6cf62;
+  --pp-tape-deep: #e0b431;
+  --pp-tape-bright: #facc15;
+  --pp-tape-dark: #eab308;
+
+  /* Material */
+  --pp-kraft: #c9a377;
+  --pp-kraft-light: #d7b78d;
+  --pp-kraft-deep: #b08a5c;
+  --pp-kraft-shadow: #96714a;
+  --pp-label: #fdfcf7;
+  --pp-label-dim: #f4f1e7;
+  --pp-ink: #26190c;
+  --pp-ink-soft: #55432e;
+  --pp-ink-faint: #7d6749;
+
+  --pp-font-display: var(--pp-display), 'Arial Narrow', sans-serif;
+  --pp-font-body: var(--pp-body), 'Helvetica Neue', sans-serif;
+  --pp-font-mono: var(--pp-mono), 'Courier New', monospace;
+
+  --pp-shadow-panel: 0 1px 2px rgba(38, 25, 12, 0.18),
+    0 6px 18px -8px rgba(38, 25, 12, 0.35);
+  --pp-shadow-lift: 0 2px 3px rgba(38, 25, 12, 0.16),
+    0 18px 32px -12px rgba(38, 25, 12, 0.45);
+
+  position: relative;
+  background-color: var(--pp-kraft);
+  color: var(--pp-ink);
+  font-family: var(--pp-font-body);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+/* Kraft fiber: turbulence grain + long diagonal fiber strokes + sheet shading */
+.root::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.28 0 0 0 0 0.19 0 0 0 0 0.09 0 0 0 0.6 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(
+      98deg,
+      rgba(255, 244, 222, 0.05) 0px,
+      rgba(255, 244, 222, 0.05) 1px,
+      transparent 1px,
+      transparent 7px
+    ),
+    repeating-linear-gradient(
+      -4deg,
+      rgba(76, 51, 26, 0.04) 0px,
+      rgba(76, 51, 26, 0.04) 2px,
+      transparent 2px,
+      transparent 11px
+    );
+  opacity: 0.55;
+  mix-blend-mode: multiply;
+}
+
+.root > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- Corrugation edge motif (cardboard cross-section flutes) ---- */
+
+.flutes {
+  height: 14px;
+  background-image: radial-gradient(
+      circle at 8px 7px,
+      var(--pp-kraft-deep) 4.5px,
+      transparent 5.5px
+    ),
+    radial-gradient(circle at 8px 7px, var(--pp-kraft-shadow) 6px, transparent 7px);
+  background-size: 16px 14px;
+  background-repeat: repeat-x;
+  opacity: 0.8;
+}
+
+.flutesTight {
+  height: 10px;
+  background-image: radial-gradient(
+    circle at 5px 5px,
+    var(--pp-kraft-deep) 3.2px,
+    transparent 4.2px
+  );
+  background-size: 10px 10px;
+  background-repeat: repeat-x;
+  opacity: 0.7;
+}
+
+/* ---- Layout frame ---- */
+
+.frame {
+  width: min(1180px, calc(100% - 48px));
+  margin-inline: auto;
+}
+
+/* ---- Shipping label panel (dense content surface) ---- */
+
+.panel {
+  background: var(--pp-label);
+  border: 1.5px solid var(--pp-ink);
+  border-radius: 0;
+  box-shadow: var(--pp-shadow-panel);
+}
+
+/* ---- Kicker / meta ---- */
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--pp-font-mono);
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--pp-ink-soft);
+}
+
+.kickerBox {
+  width: 10px;
+  height: 10px;
+  background: var(--pp-tape);
+  border: 1.5px solid var(--pp-ink);
+  flex: none;
+}
+
+/* ---- Stencil text (spray-painted dock marking) ---- */
+
+.stencil {
+  font-family: var(--pp-font-display);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--pp-ink);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.55' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 2.4 -0.45'/%3E%3C/filter%3E%3Crect width='160' height='160' fill='white' filter='url(%23s)'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.55' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 2.4 -0.45'/%3E%3C/filter%3E%3Crect width='160' height='160' fill='white' filter='url(%23s)'/%3E%3C/svg%3E");
+  -webkit-mask-size: 160px 160px;
+  mask-size: 160px 160px;
+}
+
+/* ---- Perforation focus ring (dashed = tear line) ---- */
+
+.root :global(a):focus-visible,
+.root :global(button):focus-visible,
+.root :global(input):focus-visible,
+.root :global(tr):focus-visible,
+.root :global([tabindex]):focus-visible {
+  outline: 2.5px dashed var(--pp-ink);
+  outline-offset: 3px;
+  border-radius: 1px;
+}
+
+/* ---- Dev badge ---- */
+
+.devBadge {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--pp-ink);
+  color: var(--pp-tape);
+  font-family: var(--pp-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  box-shadow: 0 4px 14px rgba(38, 25, 12, 0.4);
+}
+
+.devBadgeDot {
+  width: 8px;
+  height: 8px;
+  background: var(--pp-tape);
+  flex: none;
+}
+
+/* ---- Footer ---- */
+
+.footer {
+  padding: 34px 0 44px;
+}
+
+.footerInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.footerMeta {
+  font-family: var(--pp-font-mono);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pp-ink-soft);
+}

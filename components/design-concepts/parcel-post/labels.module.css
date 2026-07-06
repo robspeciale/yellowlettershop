@@ -1,0 +1,219 @@
+/*
+ * TEMPORARY — dev-only concept route (round 4, "parcel-post").
+ * Featured shipment labels: white label panels with header bar, FROM/TO
+ * blocks, barcode + tracking, weight/dims meta. Hover = peeled-sticker
+ * lift (corner fold grows, shadow deepens, slight rotate).
+ */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+@media (max-width: 980px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card {
+  composes: panel from './tokens.module.css';
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  transform: translateY(0) rotate(0deg);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease;
+  will-change: transform;
+}
+
+.card:hover {
+  transform: translateY(-6px) rotate(-0.7deg);
+  box-shadow: var(--pp-shadow-lift);
+}
+
+/* Peeled-sticker corner: folded triangle grows on hover */
+.card::after {
+  content: '';
+  position: absolute;
+  right: -1.5px;
+  bottom: -1.5px;
+  width: 0;
+  height: 0;
+  background: linear-gradient(
+    315deg,
+    var(--pp-kraft) 0%,
+    var(--pp-kraft) 46%,
+    var(--pp-label-dim) 50%,
+    #e9e4d2 100%
+  );
+  clip-path: polygon(100% 0, 0 100%, 100% 100%);
+  box-shadow: -3px -3px 6px rgba(38, 25, 12, 0.18);
+  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.card:hover::after {
+  width: 30px;
+  height: 30px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--pp-ink);
+  color: var(--pp-label);
+  padding: 9px 14px;
+}
+
+.service {
+  font-family: var(--pp-font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.headId {
+  font-family: var(--pp-font-mono);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: var(--pp-tape);
+}
+
+.body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+.route {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  border: 1.5px dashed rgba(38, 25, 12, 0.4);
+  padding: 9px 10px;
+}
+
+.routeCol {
+  min-width: 0;
+}
+
+.routeTag {
+  font-family: var(--pp-font-display);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--pp-ink-faint);
+}
+
+.routeName {
+  font-family: var(--pp-font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+.routeLine {
+  font-size: 11.5px;
+  color: var(--pp-ink-soft);
+}
+
+.campaign {
+  font-family: var(--pp-font-display);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.piece {
+  font-size: 13.5px;
+  color: var(--pp-ink-soft);
+  margin-top: 2px;
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.metaChip {
+  font-family: var(--pp-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  padding: 3px 7px;
+  border: 1.5px solid var(--pp-ink);
+  background: var(--pp-label-dim);
+  white-space: nowrap;
+}
+
+.metaChipYellow {
+  background: var(--pp-tape);
+}
+
+.scan {
+  font-family: var(--pp-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: var(--pp-ink-soft);
+  border-left: 3px solid var(--pp-tape-dark);
+  padding-left: 8px;
+}
+
+.foot {
+  margin-top: auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px 14px;
+}
+
+.copyBtn {
+  appearance: none;
+  cursor: pointer;
+  border: 1.5px solid var(--pp-ink);
+  background: var(--pp-label);
+  font-family: var(--pp-font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 6px 10px;
+  color: var(--pp-ink);
+  box-shadow: 2px 2px 0 rgba(38, 25, 12, 0.25);
+  transition: transform 130ms ease, box-shadow 130ms ease,
+    background-color 130ms ease;
+}
+
+.copyBtn:hover {
+  background: var(--pp-tape);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 rgba(38, 25, 12, 0.28);
+}
+
+.copyBtn:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 0 0 0 rgba(38, 25, 12, 0.25);
+}
+
+.status {
+  font-family: var(--pp-font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  padding: 5px 9px;
+  border: 2px solid var(--pp-ink);
+  transform: rotate(-2deg);
+  background: var(--pp-tape);
+}

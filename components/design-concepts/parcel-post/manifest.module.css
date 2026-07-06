@@ -1,0 +1,83 @@
+/*
+ * TEMPORARY — dev-only concept route (round 4, "parcel-post").
+ * Manifest section: dock-sheet header, angled tape divider crossing the
+ * section title, staggered content blocks gated by the tear strip.
+ */
+
+.section {
+  padding: 26px 0 72px;
+}
+
+.header {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 26px;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 18px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--pp-font-display);
+  font-size: clamp(38px, 5vw, 62px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--pp-ink);
+}
+
+.titleMeta {
+  font-family: var(--pp-font-mono);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--pp-ink-soft);
+}
+
+/* Angled tape strip crossing behind the section header */
+.headerTape {
+  position: absolute;
+  top: -16px;
+  right: -4%;
+  width: 46%;
+  max-width: 420px;
+  height: 30px;
+  transform: rotate(-3.4deg);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.lede {
+  max-width: 62ch;
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: var(--pp-ink-soft);
+}
+
+.blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+}
+
+.blockKicker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.blockRule {
+  flex: 1;
+  height: 0;
+  border-top: 1.5px dashed rgba(38, 25, 12, 0.4);
+}

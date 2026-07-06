@@ -1,0 +1,238 @@
+/*
+ * TEMPORARY — dev-only concept route (round 4, "parcel-post").
+ * Manifest table on a label panel: mono figures, stamped status chips,
+ * rows that slide a tape edge in on hover, filter chips + label input.
+ */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  appearance: none;
+  cursor: pointer;
+  border: 1.5px solid var(--pp-ink);
+  background: var(--pp-label);
+  color: var(--pp-ink);
+  font-family: var(--pp-font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  padding: 7px 13px;
+  box-shadow: 2px 2px 0 rgba(38, 25, 12, 0.25);
+  transition: transform 130ms ease, box-shadow 130ms ease,
+    background-color 130ms ease;
+}
+
+.chip:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 rgba(38, 25, 12, 0.3);
+}
+
+.chip:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 0 0 0 rgba(38, 25, 12, 0.25);
+}
+
+.chipActive {
+  background: var(--pp-tape);
+  transform: rotate(-1.2deg);
+}
+
+.search {
+  position: relative;
+  min-width: 240px;
+}
+
+.searchInput {
+  width: 100%;
+  appearance: none;
+  border: 1.5px solid var(--pp-ink);
+  background: var(--pp-label);
+  padding: 9px 12px 9px 34px;
+  font-family: var(--pp-font-mono);
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  color: var(--pp-ink);
+  text-transform: uppercase;
+}
+
+.searchInput::placeholder {
+  color: var(--pp-ink-faint);
+}
+
+.searchIcon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--pp-font-mono);
+  font-size: 13px;
+  color: var(--pp-ink-soft);
+  pointer-events: none;
+}
+
+/* Tape underline slides in on focus */
+.searchTape {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: -5px;
+  height: 7px;
+  background: linear-gradient(180deg, var(--pp-tape), var(--pp-tape-deep));
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.search:focus-within .searchTape {
+  transform: scaleX(1);
+}
+
+/* ---- Table ---- */
+
+.tableWrap {
+  composes: panel from './tokens.module.css';
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 780px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table thead th {
+  font-family: var(--pp-font-display);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--pp-label);
+  background: var(--pp-ink);
+  padding: 10px 14px;
+  white-space: nowrap;
+}
+
+.row {
+  position: relative;
+  cursor: pointer;
+  border-top: 1px solid rgba(38, 25, 12, 0.18);
+  transition: background-color 150ms ease;
+}
+
+.row td {
+  padding: 10px 14px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.row:hover {
+  background: rgba(251, 211, 100, 0.14);
+}
+
+/* Tape edge slides in along the left on hover / selection */
+.edgeCell {
+  position: relative;
+  padding-left: 20px !important;
+}
+
+.edge {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  bottom: 3px;
+  width: 8px;
+  background: linear-gradient(180deg, var(--pp-tape), var(--pp-tape-deep));
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.row:hover .edge {
+  transform: scaleX(1);
+}
+
+.rowSelected {
+  background: rgba(251, 211, 100, 0.26);
+}
+
+.rowSelected .edge {
+  transform: scaleX(1);
+}
+
+.mono {
+  font-family: var(--pp-font-mono);
+  letter-spacing: 0.06em;
+}
+
+.dim {
+  color: var(--pp-ink-soft);
+}
+
+.campaignCell {
+  font-weight: 600;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statusChip {
+  display: inline-block;
+  font-family: var(--pp-font-display);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  border: 1.5px solid var(--pp-ink);
+  padding: 3px 8px;
+  background: var(--pp-label-dim);
+}
+
+.statusTransit {
+  background: var(--pp-tape);
+}
+
+.statusOut {
+  background: var(--pp-tape-bright);
+}
+
+.statusDelivered {
+  background: var(--pp-ink);
+  color: var(--pp-tape);
+}
+
+.empty {
+  padding: 26px 16px;
+  font-family: var(--pp-font-mono);
+  font-size: 12.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pp-ink-faint);
+  text-align: center;
+}
+
+.tally {
+  margin-top: 10px;
+  font-family: var(--pp-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pp-ink-soft);
+  text-align: right;
+}

@@ -1,0 +1,335 @@
+/*
+ * TEMPORARY — dev-only concept route (round 4, "parcel-post").
+ * Hero: the loading dock. Condensed Oswald headline stack on the left,
+ * an oblique CSS carton on the right that tapes itself shut on load.
+ * Faces are 2D skew projections; the tape strips live INSIDE the skewed
+ * faces so they follow the planes.
+ */
+
+.hero {
+  padding: 72px 0 60px;
+  position: relative;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 48px;
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 22px;
+}
+
+.h1 {
+  margin: 0;
+  font-family: var(--pp-font-display);
+  font-weight: 700;
+  font-size: clamp(52px, 7.2vw, 96px);
+  line-height: 0.98;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--pp-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.h1Row {
+  display: inline-block;
+}
+
+/* Final word sits on a tape strip */
+.h1Tape {
+  position: relative;
+  padding: 0 0.18em;
+  isolation: isolate;
+}
+
+.h1Tape::before {
+  content: '';
+  position: absolute;
+  inset: 0.08em -0.1em 0.02em;
+  z-index: -1;
+  background: linear-gradient(
+    180deg,
+    rgba(246, 207, 98, 0.95),
+    rgba(224, 180, 49, 0.92)
+  );
+  clip-path: polygon(1% 12%, 99% 4%, 100% 92%, 0% 100%);
+  transform: rotate(-1.4deg);
+}
+
+.sub {
+  margin: 0;
+  max-width: 52ch;
+  font-size: 17.5px;
+  line-height: 1.6;
+  color: var(--pp-ink-soft);
+  font-weight: 500;
+}
+
+.sub strong {
+  color: var(--pp-ink);
+  font-weight: 700;
+}
+
+.ctaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+  margin-top: 6px;
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 26px;
+  margin-top: 12px;
+  font-family: var(--pp-font-mono);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pp-ink-soft);
+}
+
+.metaRow span::before {
+  content: '// ';
+  color: var(--pp-tape-dark);
+}
+
+/* ================= Carton ================= */
+
+.stage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 90px 30px 40px;
+}
+
+.box {
+  position: relative;
+  width: min(340px, 78vw);
+  will-change: transform;
+}
+
+/* Front face */
+.front {
+  position: relative;
+  height: 230px;
+  background: linear-gradient(168deg, var(--pp-kraft-light) 0%, var(--pp-kraft) 58%, var(--pp-kraft-deep) 100%);
+  border: 2px solid var(--pp-ink);
+  box-shadow: 0 24px 40px -18px rgba(38, 25, 12, 0.55);
+}
+
+/* Top face — skewX(-45), origin bottom: far edge shifts right */
+.top {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: 100%;
+  height: 58px;
+  background: linear-gradient(180deg, var(--pp-kraft-light), #cfae80);
+  border: 2px solid var(--pp-ink);
+  border-bottom: none;
+  transform: skewX(-45deg);
+  transform-origin: bottom;
+  overflow: hidden;
+}
+
+/* Flap seam down the middle of the top face */
+.top::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0;
+  border-left: 2px dashed rgba(38, 25, 12, 0.45);
+}
+
+/* Side face — skewY(-45), origin left: far edge shifts up */
+.side {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  width: 58px;
+  height: 230px;
+  background: linear-gradient(90deg, var(--pp-kraft-deep), var(--pp-kraft-shadow));
+  border: 2px solid var(--pp-ink);
+  border-left: none;
+  transform: skewY(-45deg);
+  transform-origin: left;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 16px;
+}
+
+.sideStencil {
+  writing-mode: vertical-rl;
+  font-size: 13px;
+  letter-spacing: 0.3em;
+  opacity: 0.75;
+}
+
+/* Tape along the top seam (inside the skewed top face → follows the plane) */
+.tapeTop {
+  position: absolute;
+  top: 50%;
+  left: -3%;
+  width: 106%;
+  height: 26px;
+  margin-top: -13px;
+  transform-origin: left center;
+  will-change: transform;
+}
+
+/* Tape tail wrapping down the front center */
+.tapeFront {
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  width: 26px;
+  height: 64px;
+  margin-left: -13px;
+  transform-origin: top center;
+  will-change: transform;
+}
+
+/* Address label sticker on the front face */
+.addr {
+  position: absolute;
+  top: 22px;
+  left: 20px;
+  width: 178px;
+  padding: 10px 12px;
+  background: var(--pp-label);
+  border: 1.5px solid var(--pp-ink);
+  box-shadow: 2px 3px 6px rgba(38, 25, 12, 0.3);
+  transform: rotate(-1.6deg);
+}
+
+.addrRow {
+  font-family: var(--pp-font-mono);
+  font-size: 10px;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  color: var(--pp-ink);
+  white-space: nowrap;
+}
+
+.addrRow b {
+  background: rgba(251, 211, 100, 0.7);
+  font-weight: 400;
+  padding: 0 2px;
+}
+
+.addrHead {
+  font-family: var(--pp-font-display);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  border-bottom: 1.5px solid var(--pp-ink);
+  padding-bottom: 3px;
+  margin-bottom: 5px;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* Positions for marks on/around the box */
+.sideUpSlot {
+  position: absolute;
+  right: 16px;
+  top: 24px;
+}
+
+.fragileSlot {
+  position: absolute;
+  left: 22px;
+  bottom: 18px;
+  transform: rotate(-3deg);
+  opacity: 0.9;
+}
+
+.barcodeSlot {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  width: 96px;
+}
+
+/* Dock floor shadow */
+.floor {
+  position: absolute;
+  left: 8%;
+  right: -4%;
+  bottom: -22px;
+  height: 20px;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(38, 25, 12, 0.4),
+    transparent 68%
+  );
+}
+
+/* Scattered dock stencils behind the stage */
+.dockMark {
+  position: absolute;
+  font-family: var(--pp-font-display);
+  text-transform: uppercase;
+  color: var(--pp-ink);
+  opacity: 0.28;
+  pointer-events: none;
+  user-select: none;
+}
+
+.dockMarkA {
+  top: 8px;
+  right: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.4em;
+  transform: rotate(90deg);
+  transform-origin: right top;
+}
+
+.dockMarkB {
+  bottom: -6px;
+  left: -8px;
+  font-size: 12px;
+  letter-spacing: 0.34em;
+}
+
+.sealHint {
+  position: absolute;
+  top: 12px;
+  left: 10px;
+  font-family: var(--pp-font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--pp-ink-soft);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sealDot {
+  width: 8px;
+  height: 8px;
+  background: var(--pp-tape-bright);
+  border: 1.5px solid var(--pp-ink);
+}
