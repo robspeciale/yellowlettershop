@@ -408,3 +408,91 @@ disagreement with the other on this one. Before choosing between print-studio
 and command-deck, resolve the two flagged bugs first (address-block flip
 content; parallax-tilt wiring) — whichever direction's fix lands cleaner may
 break the tie on its own.
+
+---
+
+## Round 2 (2026-07-05) — four directions after wholesale round-1 rejection
+
+### What was rejected, and the constraints inferred from it
+
+The owner rejected **all three round-1 directions on review, with no specific
+critique given** (print-studio, command-deck, generative-signal — commits
+`75807c3..d4988e3`). Their folders were moved to
+`archive/design-concepts-round1/` (commit `996be6b`), with the proven 3D
+scenes (r3f mail-piece viewer, tracking map, shader field) kept recoverable
+for Stage-2 re-skinning onto whichever direction eventually wins.
+
+Combined with the earlier wholesale rejection of the `light-dark-theme`
+redesign (warm-paper/serif) — four total rejections: 2x warm-paper/serif/
+print-craft, 2x dark-native — the round-2 setup inferred these
+**low-confidence taste constraints**:
+
+- All round-2 directions are **light-first and modern**.
+- No quaint paper/serif/letterpress; no dark-native ops-console mono; no
+  neon-gradient "AI-startup" hero shells.
+- **NEW HARD REQUIREMENT:** the current logo's yellow family MUST be
+  integrated into every direction (`#FBD364` logo / `#E0B431` CTA /
+  `#F6CF62` hover / `#FACC15` yellow-400 / `#EAB308` yellow-500). The
+  Stage-2 zero-reuse grep now exempts this brand-yellow family; all other
+  old-baseline values remain forbidden.
+- **Format change:** signature moments use cheap tech (CSS transforms, the
+  installed `motion` library, canvas 2D); bespoke heavy 3D deferred to
+  Stage 2. Concept agents were forbidden from touching shared files
+  (`package.json`, `app/globals.css`, `tailwind.config.ts`,
+  `app/layout.tsx`); each direction is self-contained under its own
+  route/component folders and loads its own fonts via per-page
+  `next/font/google`. No judge panel this round — the owner is the judge.
+
+### Round-2 merge findings (this round was clean)
+
+All four branches merged `--no-ff` into `new-ui-001` with **zero conflicts**
+— every merged file was a `create`, all 59 files strictly under
+`app/design-concepts/<slug>/` and `components/design-concepts/<slug>/`, with
+no path overlap between concepts. The explicit shared-file hunt
+(`git diff 996be6b..HEAD --stat -- package.json app/globals.css
+tailwind.config.ts app/layout.tsx`) returned **empty** — no concept touched
+a shared file, so round 1's two silent semantic conflicts (§4) have no
+round-2 equivalent. (A `package.json` diff visible against the older base
+`75807c3` is round-1's own `0aca5ed` print-studio commit — the
+`typecheck:design-concepts` script + r3f 9.x bump — already in history
+before round 2 began.) Post-merge, `npm run typecheck:ui` and
+`npm run typecheck:design-concepts` both exit 0 with no fixes needed.
+
+Routes (dev-only, plus an index at `/design-concepts`):
+- `/design-concepts/signal-yellow`
+- `/design-concepts/swiss-precision`
+- `/design-concepts/sunshine-brutalist`
+- `/design-concepts/golden-hour`
+
+### Round-2 comparison table
+
+Built from the four agents' own commit messages / in-code rationale and my
+own post-merge inspection (source + rendered pages on `localhost:3010`).
+
+| Direction | Palette / type summary | Signature moment | Honest trade-offs |
+|---|---|---|---|
+| **signal-yellow** (branch `new-ui-002-signal-yellow`, `3976635`) | Logistics color-block: logo yellow `#FBD364` as the **dominant surface** (DHL/Post-it confidence), warm near-black ink `#1A150F`, white utility zones for dense data, sparing signal red `#D6421F` / green `#1F7A3D`. Anton (display) + Archivo (body) + IBM Plex Mono (waybill meta). | Conveyor hero: a marquee belt of mail pieces (letters/postcards with barcodes, stamps, PRIORITY marks) with hover-pause + per-piece campaign telemetry cards (motion springs, CSS marquee, reduced-motion safe); ops strip with live-feeling dispatch log. | Loudest direction — a full-yellow ground is a big commitment and can fatigue on long sessions. Its page root is `position: fixed; inset: 0; overflow-y: auto` (an internal scroll container that hijacks document scroll): full-page screenshots and any scroll-position tooling don't work against it, and the hero's `min-height: calc(100vh - 96px)` leaves large empty yellow bands at tall viewports. White data zones do rescue table density, but everything outside them shouts. |
+| **swiss-precision** (branch `worktree-wf_7011d721-755-3`, `1327ac5`) | Typographic poster: pure white `#FFFFFF` ground, strict **visible** hairline grid `#E4E6EA` (the rules are the design), ink `#101113`, yellow used surgically — `#FBD364` for the mark/highlights, `#E0B431` active underlines, never a background wash. One family, five roles: Inter Tight (poster 40–108px tight-tracked down to 11px caps labels). | Kinetic mail-merge headline: the hero headline live-merges list rows ("Dear James, … Fulton St.") with a row counter (1042 / 4,812) and hover-to-pause — personalization-as-the-product made visible; backed by a proof-card specimen and dense orders table. | Most austere of the four; "Swiss grid + giant grotesk" is itself a recognizable genre, so distinctiveness leans heavily on the merge-headline concept and grid discipline. Single-family type economy is elegant but gives fewer levers for dense-dashboard hierarchy. All-caps micro-labels at 11px flirt with legibility limits. Risk of reading cold/editorial rather than warm for a small-business audience. |
+| **sunshine-brutalist** (branch `worktree-wf_7011d721-755-4`, `edf7a60`) | Chunky playful neo-brutalism: cream ground `#FFF7E6`, card `#FFFDF6`, thick ink borders `#221D11`, hard offset shadows, saturated yellow fills (full brand family), coral pop `#FF6B4A` + leaf green `#58B368` accents. Gabarito 800 (display) + Figtree (body). | Sticker sheet + press-physics: peel-and-drag stamp/sticker badges that snap back, and buttons that squash 3px into their hard shadow on press (springs, no blur, instant under reduced motion); "loud where it sells, quiet where it works" — the dense orders table deliberately drops to 1px rules and small type inside one loud frame. | Neo-brutalism is the trendiest (Gumroad/Figma-adjacent) and therefore the fastest-aging of the four; risks reading unserious for four-figure campaign spends. Hard borders + shadows everywhere is a heavy systemic commitment that gets noisy on complex screens. The table proves it *can* go quiet, but the quiet/loud split needs constant judgment per-surface — easiest system to apply badly. |
+| **golden-hour** (branch `worktree-wf_7011d721-755-5`, `40171cb`) | Premium daylight SaaS: warm-white ground `#FAF7F2` (temperature, not pigment), glass cards (`#FFF` at 74% + blur, 1px translucent borders, large radii), ink `#221D12`, and the yellow family recast as **gold-as-light** — sheens, halos, gilded 1px edges, gradient light; never a flat yellow fill. Onest 600 (display) + Albert Sans (body). | A slowly-breathing volumetric sun gradient in the hero that leans toward the cursor (motion springs), plus rAF-throttled cursor-tracked gold sheen sweeping across every card; ink-primary buttons get a golden light sweep on hover. Fully static under reduced motion. | Most conventional of the four — restrained premium SaaS is a crowded look, and with the sheens missed (touch devices, reduced motion, screenshots) the brand yellow nearly vanishes into warm beige, which sits oddly against the new "yellow is required" rule. Per-card cursor-tracking JS is a real (if throttled) runtime cost multiplied across every card. Longest, heaviest page of the four. |
+
+### Round-2 verification notes
+
+- Merges: 4/4 clean, disjoint folders, shared files untouched (see above).
+- `npm run typecheck:ui`: exit 0. `npm run typecheck:design-concepts`:
+  exit 0. No fix-forward commits needed this round.
+- All four routes + the new `/design-concepts` index rendered against a
+  fresh `npm run dev` on `localhost:3010`; each route's own dev-badge slug
+  ("CONCEPT ROUTE - <SLUG>") confirmed present in a chrome-devtools a11y
+  snapshot **before** screenshotting (round-1's tab-stomping failure mode
+  did not recur — this round used a single dedicated isolated browser
+  context). Screenshots: `docs/temp/new-ui-screenshots/round2/{index,
+  signal-yellow,swiss-precision,sunshine-brutalist,golden-hour}.png`.
+- signal-yellow's fixed-root scroll container means its screenshot is a
+  tall-viewport capture (1441x2053) rather than a true full-page capture;
+  the other three captured full-page (~3200-3400px tall).
+- Minor cosmetic inconsistency, not blocking: dev-badge casing/wording
+  differs per concept ("· DEV ONLY", "· dev only", or bare slug).
+
+**Stage-2 gate unchanged:** the owner records the winning slug (or a blend)
+in `docs/temp/NEW_UI_DIRECTION_CHOICE.md`.
