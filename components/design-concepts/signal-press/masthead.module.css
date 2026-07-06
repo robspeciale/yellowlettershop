@@ -1,0 +1,148 @@
+/* TEMPORARY — dev-only concept route (round 3, "signal-press").
+ * Masthead: ink utility strip, brand chip, nav with sliding underline.
+ */
+
+.masthead {
+  position: relative;
+  z-index: 2;
+}
+
+.utilityStrip {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 8px var(--pr-margin);
+  background: var(--pr-ink);
+  color: var(--pr-yellow);
+  font-family: var(--pr-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.utilityRight {
+  color: var(--pr-paper);
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .utilityRight {
+    display: none;
+  }
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 48px);
+  padding-block: 16px;
+  border-bottom: 2px solid var(--pr-ink);
+  background: var(--pr-paper);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: var(--pr-ink);
+}
+
+.brandChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 34px;
+  background: var(--pr-yellow);
+  font-family: var(--pr-display);
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  box-shadow: 0 3px 0 0 var(--pr-ink);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.brand:hover .brandChip,
+.brand:focus-visible .brandChip {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 0 var(--pr-ink);
+}
+
+.brand:active .brandChip {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 0 var(--pr-ink);
+}
+
+.brand:focus-visible {
+  outline: 2px solid var(--pr-yellow-500);
+  outline-offset: 4px;
+}
+
+.brandName {
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.nav {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(10px, 2vw, 28px);
+  margin-left: auto;
+}
+
+@media (max-width: 900px) {
+  .nav {
+    display: none;
+  }
+}
+
+.navLink {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--pr-ink-soft);
+  transition: color 140ms ease;
+}
+
+.navLink:hover,
+.navLink:focus-visible,
+.navLink[data-current] {
+  color: var(--pr-ink);
+}
+
+.navLink:focus-visible {
+  outline: 2px solid var(--pr-yellow-500);
+  outline-offset: 2px;
+}
+
+.underline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  height: 3px;
+  background: var(--pr-yellow-cta);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+}
+
+@media (max-width: 560px) {
+  .actions {
+    display: none;
+  }
+}

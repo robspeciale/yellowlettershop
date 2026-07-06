@@ -1,0 +1,42 @@
+/* TEMPORARY — dev-only concept route (round 3, "signal-press").
+ * Odometer digit reels. Fixed 1em line boxes; the reel moves on transform
+ * only. tnum keeps columns steady.
+ */
+
+.odometer {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.digit {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  line-height: 1;
+  text-align: center;
+}
+
+.reel {
+  display: block;
+  will-change: transform;
+}
+
+.cell {
+  display: block;
+  height: 1em;
+  line-height: 1;
+}
+
+.sep {
+  display: inline-block;
+  line-height: 1;
+}
+
+.suffix {
+  display: inline-block;
+  font-size: 0.55em;
+  margin-left: 2px;
+  transform: translateY(-0.45em);
+}

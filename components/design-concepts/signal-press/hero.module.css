@@ -1,0 +1,246 @@
+/* TEMPORARY — dev-only concept route (round 3, "signal-press").
+ * Hero layout: headline cols 1–8, yellow zone snapped to cols 9–12.
+ */
+
+.hero {
+  padding-block: clamp(28px, 4vw, 56px) clamp(48px, 6vw, 96px);
+  border-bottom: 2px solid var(--pr-ink);
+  overflow: hidden;
+}
+
+.kickerRow {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: clamp(28px, 4vw, 56px);
+}
+
+.kickerRight {
+  font-family: var(--pr-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: var(--pr-ink-soft);
+  text-align: right;
+}
+
+@media (max-width: 760px) {
+  .kickerRight {
+    display: none;
+  }
+}
+
+.headlineCol {
+  grid-column: 1 / 9;
+  align-self: start;
+}
+
+.copyCol {
+  grid-column: 1 / 7;
+  margin-top: clamp(32px, 4.4vw, 64px);
+}
+
+.lede {
+  margin: 0 0 26px;
+  max-width: 46ch;
+  font-size: clamp(16px, 1.4vw, 19px);
+  line-height: 1.55;
+  color: var(--pr-ink-soft);
+}
+
+.lede::first-line {
+  color: var(--pr-ink);
+}
+
+.ctaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.btnHero {
+  padding: 17px 26px;
+  font-size: 14px;
+}
+
+.metaList {
+  list-style: none;
+  margin: 30px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 24px;
+}
+
+.metaList li {
+  position: relative;
+  padding-left: 18px;
+  font-family: var(--pr-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--pr-ink-soft);
+}
+
+.metaList li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 3px;
+  width: 8px;
+  height: 8px;
+  background: var(--pr-yellow);
+  box-shadow: inset 0 0 0 1px var(--pr-ink);
+}
+
+/* ---- yellow zone: snapped exactly to grid columns 9–12 ---- */
+
+.yellowZone {
+  grid-column: 9 / -1;
+  grid-row: 2 / 4;
+  position: relative;
+  background: var(--pr-yellow);
+  border-left: 2px solid var(--pr-ink);
+  padding: clamp(20px, 2.4vw, 36px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 100%;
+}
+
+@media (max-width: 900px) {
+  .headlineCol,
+  .copyCol {
+    grid-column: 1 / -1;
+  }
+
+  .yellowZone {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    border-left: 0;
+    border-top: 2px solid var(--pr-ink);
+    margin-top: 40px;
+  }
+}
+
+.tickTL,
+.tickBR {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--pr-ink);
+}
+
+.tickTL {
+  top: 8px;
+  left: 8px;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.tickBR {
+  bottom: 8px;
+  right: 8px;
+  border-left: 0;
+  border-top: 0;
+}
+
+.zoneLabel {
+  font-family: var(--pr-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: var(--pr-ink);
+}
+
+/* the press-sheet specimen card */
+
+.sheet {
+  position: relative;
+  background: var(--pr-paper);
+  border: 1.5px solid var(--pr-ink);
+  box-shadow: 5px 5px 0 0 rgba(22, 21, 15, 0.9);
+  padding: 18px;
+  transition: transform 160ms cubic-bezier(0.2, 0, 0.4, 1), box-shadow 160ms cubic-bezier(0.2, 0, 0.4, 1);
+}
+
+.sheet:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 8px 8px 0 0 rgba(22, 21, 15, 0.9);
+}
+
+.sheetRows {
+  display: flex;
+  flex-direction: column;
+}
+
+.sheetRow {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 12px;
+  padding-block: 9px;
+  border-bottom: 1px solid var(--pr-rule);
+}
+
+.sheetKey {
+  font-family: var(--pr-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--pr-ink-soft);
+  padding-top: 2px;
+}
+
+.sheetVal {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--pr-ink);
+  overflow-wrap: anywhere;
+}
+
+.sheetFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+}
+
+.sheetBarcode {
+  height: 22px;
+}
+
+.sheetTracking {
+  font-family: var(--pr-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.approved {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 5px 10px;
+  border: 2px solid var(--pr-yellow-500);
+  color: var(--pr-yellow-500);
+  font-family: var(--pr-display);
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.82);
+  will-change: transform;
+}
+
+.zoneFoot {
+  margin-top: auto;
+  font-family: var(--pr-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: rgba(22, 21, 15, 0.62);
+}

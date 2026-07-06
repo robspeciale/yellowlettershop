@@ -1,0 +1,328 @@
+/* TEMPORARY — dev-only concept route (round 3, "signal-press").
+ * Style tile: swatches (sheen sweep on hover), type scale rows (yellow
+ * highlight paints in), button specimen grid, quiet dense table.
+ */
+
+.section {
+  padding-block: clamp(48px, 6vw, 96px);
+  border-bottom: 2px solid var(--pr-ink);
+}
+
+.head {
+  grid-column: 1 / 8;
+  margin-bottom: clamp(32px, 4vw, 56px);
+}
+
+.title {
+  margin: 20px 0 14px;
+  font-family: var(--pr-display);
+  font-weight: 400;
+  text-transform: uppercase;
+  font-size: clamp(34px, 4.6vw, 64px);
+  line-height: 0.98;
+}
+
+.lede {
+  margin: 0;
+  max-width: 52ch;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--pr-ink-soft);
+}
+
+/* ---- cards ---- */
+
+.card {
+  grid-column: span 6;
+  border: 1.5px solid var(--pr-ink);
+  background: var(--pr-paper);
+  padding: 20px;
+  margin-bottom: 24px;
+}
+
+.cardSwatches {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+  .card {
+    grid-column: 1 / -1;
+  }
+}
+
+.cardLabel {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pr-ink-soft);
+  margin-bottom: 16px;
+}
+
+/* ---- swatches ---- */
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 14px;
+}
+
+@media (max-width: 1100px) {
+  .swatches {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .swatches {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.swatch {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  font-family: inherit;
+  color: var(--pr-ink);
+}
+
+.swatch strong {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.swatchNote {
+  font-family: var(--pr-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--pr-ink-soft);
+}
+
+.swatchBlock {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 84px;
+  padding: 8px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(22, 21, 15, 0.14);
+  transition: transform 160ms cubic-bezier(0.2, 0, 0.4, 1), box-shadow 160ms cubic-bezier(0.2, 0, 0.4, 1);
+}
+
+.swatchBlock[data-bordered] {
+  box-shadow: inset 0 0 0 1.5px var(--pr-ink);
+}
+
+.swatch:hover .swatchBlock,
+.swatch:focus-visible .swatchBlock {
+  transform: translate(-2px, -2px);
+  box-shadow: inset 0 0 0 1px rgba(22, 21, 15, 0.14), 4px 4px 0 0 var(--pr-ink);
+}
+
+.swatch:active .swatchBlock {
+  transform: translate(0, 1px);
+  box-shadow: inset 0 0 0 1px rgba(22, 21, 15, 0.14), 0 0 0 0 var(--pr-ink);
+}
+
+.swatch:focus-visible {
+  outline: 2px solid var(--pr-yellow-500);
+  outline-offset: 3px;
+}
+
+.swatchBlock em {
+  font-style: normal;
+  font-family: var(--pr-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--pr-ink);
+  position: relative;
+  z-index: 1;
+}
+
+.swatchBlock em[data-dark] {
+  color: var(--pr-yellow);
+}
+
+/* sheen sweep — diagonal light band crosses on hover (transform-only) */
+
+.sheen {
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: -46%;
+  width: 38%;
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.65) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(0) rotate(8deg);
+  pointer-events: none;
+}
+
+.swatch:hover .sheen,
+.swatch:focus-visible .sheen {
+  transition: transform 0.55s cubic-bezier(0.65, 0, 0.15, 1);
+  transform: translateX(420%) rotate(8deg);
+}
+
+/* ---- type scale ---- */
+
+.typeRows {
+  display: flex;
+  flex-direction: column;
+}
+
+.typeRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 6px;
+  border-bottom: 1px solid var(--pr-rule);
+  cursor: default;
+}
+
+.typeRow:last-child {
+  border-bottom: 0;
+}
+
+.typeRow:focus-visible {
+  outline: 2px solid var(--pr-yellow-500);
+  outline-offset: -2px;
+}
+
+.typeMeta {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--pr-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pr-ink-soft);
+}
+
+.typeSample {
+  background-image: linear-gradient(var(--pr-yellow), var(--pr-yellow));
+  background-repeat: no-repeat;
+  background-size: 0% 42%;
+  background-position: 0 82%;
+  transition: background-size 0.34s cubic-bezier(0.65, 0, 0.15, 1);
+  width: fit-content;
+}
+
+.typeRow:hover .typeSample,
+.typeRow:focus-visible .typeSample {
+  background-size: 100% 42%;
+}
+
+.typeDisplay {
+  font-family: var(--pr-display);
+  font-size: clamp(44px, 5vw, 72px);
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.typeHeading {
+  font-family: var(--pr-display);
+  font-size: clamp(26px, 3vw, 40px);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.typeBody {
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.typeMono {
+  font-family: var(--pr-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+/* ---- button specimens ---- */
+
+.specimenLive {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--pr-rule);
+}
+
+.specimenStates {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  padding-block: 18px 10px;
+}
+
+.stateCol {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.stateBtn {
+  pointer-events: none;
+  font-size: 11px;
+  padding: 11px 14px;
+}
+
+.stateLabel {
+  font-family: var(--pr-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pr-ink-soft);
+}
+
+.specimenNote {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--pr-ink-soft);
+}
+
+/* ---- dense table card ---- */
+
+.tableCard {
+  grid-column: 1 / -1;
+  border: 1.5px solid var(--pr-ink);
+  background: var(--pr-paper);
+}
+
+.tableHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 16px 0;
+}
+
+.tableHead .cardLabel {
+  margin-bottom: 12px;
+}
+
+.tableMeta {
+  font-family: var(--pr-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--pr-ink-soft);
+}

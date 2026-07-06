@@ -1,0 +1,327 @@
+/*
+ * TEMPORARY — dev-only concept route (round 3, "signal-press").
+ * Fusion tokens: swiss-precision's white ground + visible grid discipline,
+ * signal-yellow's industrial color-block confidence. Radius 0. Every
+ * interactive element gets a designed hover / press / focus-visible state —
+ * the shared press mechanic is LETTERPRESS: hard offset shadow that
+ * collapses as the element translates down into the paper.
+ */
+
+.root {
+  --pr-paper: #ffffff;
+  --pr-paper-2: #f6f6f3;
+  --pr-rule: #e5e6e2;
+  --pr-ink: #16150f;
+  --pr-ink-soft: #5d5c52;
+  --pr-yellow: #fbd364; /* logo-sampled, dominant zones */
+  --pr-yellow-hover: #f6cf62;
+  --pr-yellow-cta: #e0b431;
+  --pr-yellow-400: #facc15;
+  --pr-yellow-500: #eab308;
+  --pr-margin: clamp(20px, 4.4vw, 64px);
+  --pr-display: var(--font-press-display), 'Anton', 'Arial Black', sans-serif;
+  --pr-body: var(--font-press-body), 'Archivo', 'Helvetica Neue', sans-serif;
+  --pr-mono: var(--font-press-mono), 'IBM Plex Mono', 'Courier New', monospace;
+
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow-y: auto;
+  overflow-x: hidden;
+  font-family: var(--pr-body);
+  background: var(--pr-paper);
+  color: var(--pr-ink);
+  font-size: 16px;
+  line-height: 1.5;
+  font-feature-settings: 'tnum' 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+.root *,
+.root *::before,
+.root *::after {
+  box-sizing: border-box;
+  border-radius: 0;
+}
+
+/* ---- framed section: page margins, relative context for grid rules ---- */
+
+.frame {
+  position: relative;
+  padding-inline: var(--pr-margin);
+}
+
+.grid12 {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  z-index: 1;
+}
+
+@media (max-width: 900px) {
+  .grid12 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* ---- labels ---- */
+
+.label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.3;
+  color: var(--pr-ink);
+}
+
+.labelSoft {
+  composes: label;
+  color: var(--pr-ink-soft);
+}
+
+.mono {
+  font-family: var(--pr-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.square {
+  width: 10px;
+  height: 10px;
+  background: var(--pr-yellow);
+  flex: none;
+  display: inline-block;
+}
+
+/* ---- letterpress buttons ------------------------------------------------
+ * Shared mechanic: raised type sits proud of the paper on a hard offset
+ * shadow. Hover lifts it 1px (shadow grows); :active presses it fully into
+ * the sheet (translate down, shadow collapses to zero). Transform + shadow
+ * only — no layout work.
+ */
+
+.btn {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 22px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1;
+  text-decoration: none;
+  position: relative;
+  transform: translateY(0);
+  transition:
+    transform 90ms cubic-bezier(0.2, 0, 0.4, 1),
+    box-shadow 90ms cubic-bezier(0.2, 0, 0.4, 1),
+    background-color 140ms ease;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--pr-yellow-500);
+  outline-offset: 3px;
+}
+
+.btnInk {
+  composes: btn;
+  background: var(--pr-ink);
+  color: var(--pr-paper);
+  box-shadow: 0 3px 0 0 var(--pr-yellow-500);
+}
+
+.btnInk:hover,
+.btnInk:focus-visible {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 0 var(--pr-yellow-500);
+}
+
+.btnInk:active {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 0 var(--pr-yellow-500);
+}
+
+.btnCta {
+  composes: btn;
+  background: var(--pr-yellow-cta);
+  color: var(--pr-ink);
+  box-shadow: 0 3px 0 0 var(--pr-ink);
+}
+
+.btnCta:hover,
+.btnCta:focus-visible {
+  background: var(--pr-yellow-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 0 var(--pr-ink);
+}
+
+.btnCta:active {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 0 var(--pr-ink);
+}
+
+.btnOutline {
+  composes: btn;
+  background: var(--pr-paper);
+  color: var(--pr-ink);
+  box-shadow:
+    inset 0 0 0 1.5px var(--pr-ink),
+    0 3px 0 0 var(--pr-ink);
+}
+
+.btnOutline:hover,
+.btnOutline:focus-visible {
+  background: var(--pr-paper-2);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 0 0 1.5px var(--pr-ink),
+    0 4px 0 0 var(--pr-ink);
+}
+
+.btnOutline:active {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 0 0 1.5px var(--pr-ink),
+    0 0 0 0 var(--pr-ink);
+}
+
+.btnQuiet {
+  composes: btn;
+  background: transparent;
+  color: var(--pr-ink);
+  padding: 14px 4px;
+  box-shadow: none;
+}
+
+.btnQuiet::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 6px;
+  height: 2px;
+  background: var(--pr-yellow-cta);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.26s cubic-bezier(0.65, 0, 0.15, 1);
+}
+
+.btnQuiet:hover::after,
+.btnQuiet:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.btnQuiet:active {
+  transform: translateY(2px);
+}
+
+/* forced specimen states for the style tile */
+
+.isHover.btnInk {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 0 var(--pr-yellow-500);
+}
+
+.isPressed.btnInk {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 0 var(--pr-yellow-500);
+}
+
+.isHover.btnCta {
+  background: var(--pr-yellow-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 0 var(--pr-ink);
+}
+
+.isPressed.btnCta {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 0 var(--pr-ink);
+}
+
+/* ---- rules ---- */
+
+.ruleHeavy {
+  border: 0;
+  border-top: 2px solid var(--pr-ink);
+  margin: 0;
+}
+
+.ruleHair {
+  border: 0;
+  border-top: 1px solid var(--pr-rule);
+  margin: 0;
+}
+
+/* ---- fixed dev badge ---- */
+
+.devBadge {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 80;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--pr-ink);
+  color: var(--pr-paper);
+  padding: 8px 12px;
+  font-family: var(--pr-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.devBadge .square {
+  width: 8px;
+  height: 8px;
+}
+
+/* ---- footer ---- */
+
+.footer {
+  border-top: 2px solid var(--pr-ink);
+}
+
+.footerInner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  justify-content: space-between;
+  align-items: center;
+  padding-block: 28px 40px;
+}
+
+.footerWordmark {
+  font-family: var(--pr-display);
+  font-size: 22px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root *,
+  .root *::before,
+  .root *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
