@@ -496,3 +496,98 @@ own post-merge inspection (source + rendered pages on `localhost:3010`).
 
 **Stage-2 gate unchanged:** the owner records the winning slug (or a blend)
 in `docs/temp/NEW_UI_DIRECTION_CHOICE.md`.
+
+---
+
+## Round 3 (2026-07-05) — four evolved directions after round-2 approval
+
+### Owner's round-2 feedback
+
+For the first time in this project, a round was **not rejected**. The owner's
+verdict on the four round-2 directions: **"much better - build from these,
+better interaction effects."** So round 3 is evolution, not replacement:
+each direction descends from (or fuses) round-2 parents, keeps the brand-
+yellow hard requirement and the light-first/modern constraints, and invests
+specifically in richer, product-meaningful interaction effects — the one
+axis the owner explicitly asked to push.
+
+### Lineage of the round-3 directions
+
+Built in isolated worktrees off `new-ui-001` (base `fa7f8f5`), one branch
+per direction, shared files forbidden:
+
+- **signal-press** (`worktree-wf_7598883c-380-1`, `e68253e`) — a **fusion of
+  signal-yellow x swiss-precision**: signal-yellow's industrial print-floor
+  energy and Anton/Archivo/Plex-Mono type stack disciplined by
+  swiss-precision's grid rules and surgical yellow. Letterpress button
+  states (hover lifts 1px, press drives 3px into the sheet), odometer
+  stat counters, magnetic hover on CTAs, press-sheet specimen card.
+- **sunshine-pop** (`worktree-wf_7598883c-380-2`, `6cd2a3f`) — **sunshine-
+  brutalist evolved**: same cream/ink/hard-shadow bones, re-voiced as a
+  "spring-loaded" sticker sheet. New type stack (Bricolage Grotesque 800 +
+  Figtree + Spline Sans Mono), a giant MAIL IT thunk button, fling-and-
+  snap-back stickers, tilt cards, springy switches, copy-hex color chips.
+- **golden-standard** (`worktree-wf_7598883c-380-3`, `a854287`) — **golden-
+  hour refined**, directly answering round-2's "yellow vanishes without the
+  cursor" critique: "gold that stands without the cursor" — structural gold
+  (standing panels, pills, gilded edges) instead of cursor-only sheens,
+  plus count-up stats, self-drawing sparklines, liquid-gold button pours,
+  a focus underline that pours left-to-right, and magnetic tilt cards.
+- **kinetic-post** (`worktree-wf_7598883c-380-4`, `b5eba91`) — **swiss-
+  precision in motion** (footer self-describes "FROM SWISS PRECISION"):
+  the kinetic mail-merge headline kept and expanded into a full
+  **split-flap airport dispatch board** for campaigns, with codified
+  motion rules (flap 150ms halves / odometer digit strips / wipe buttons /
+  hard 2px press detent / reduced-motion static fallback).
+
+### Round-3 merge findings (clean again)
+
+All four branches merged `--no-ff` into `new-ui-001` with **zero conflicts**
+— all 88 files were `create`s, strictly under `app/design-concepts/<slug>/`
+and `components/design-concepts/<slug>/`, no path overlap. The shared-file
+hunt (`git diff fa7f8f5..HEAD --stat -- package.json package-lock.json
+app/globals.css tailwind.config.ts app/layout.tsx next.config.mjs`)
+returned **empty**. Post-merge, `npm run typecheck:ui` and
+`npm run typecheck:design-concepts` both exit 0; no fix-forward commits
+needed. The `/design-concepts` index now lists Round 3 above Round 2.
+
+Routes (dev-only): `/design-concepts/{signal-press,sunshine-pop,
+golden-standard,kinetic-post}`.
+
+### Round-3 comparison table
+
+From the agents' in-page rationale plus post-merge inspection (source +
+rendered pages on `localhost:3010`, interactions exercised by hand).
+
+| Direction | Lineage | Palette / type | Signature interaction | Honest trade-offs |
+|---|---|---|---|---|
+| **signal-press** | signal-yellow x swiss-precision fusion | Warm ink `#16150F` on white paper ground, brand yellows as snapped grid zones (`#FBD364` dominant, `#EAB308` rules/focus); Anton display + Archivo body + IBM Plex Mono meta. | Letterpress physics: hover lifts the slug 1px, press sinks 3px and the shadow collapses; magnetic hover on CTAs; odometer counters; re-runnable hero print animation (click the headline). | Inherited signal-yellow's `position: fixed; inset: 0; overflow-y: auto` root verbatim (tokens.module.css:26-29) — document scroll is hijacked, full-page screenshots capture only the viewport, and scroll-position tooling breaks. The fusion is confident but the loud-press voice still shouts more than swiss discipline quiets it. |
+| **sunshine-pop** | sunshine-brutalist evolved | Cream `#FFF7E6` / card `#FFFDF6`, ink `#221D11`, full brand-yellow family, single coral pop `#FF6B4A`; Bricolage Grotesque 800 + Figtree + Spline Sans Mono. | The MAIL IT button — a big spring-loaded press with squash-into-shadow and a live-region payoff; fling-a-sticker-and-it-spins-home; rows nudge 4px; switches land with a thunk. | Still the trendiest/fastest-aging aesthetic, and "POP!" energy risks unserious for four-figure spends. Stat count-ups are scroll-triggered, so the a11y tree reports `0` values until the section enters the viewport — screenshots/snapshots taken early undercount. One transient dev-server "Fast Refresh full reload due to a runtime error" appeared during cross-route HMR churn; tab console was clean afterward and the route serves 200, but it went unexplained. |
+| **golden-standard** | golden-hour refined | Warm daylight ground `#FBF8F1`, glass cards (`#FFF` 78% + blur), gold family used structurally (panels, pills, numerals `#EAB308`), ink `#211C11`; Onest 600 + Albert Sans. | Liquid-gold pour on primary buttons (gold fills up on hover, press dimples), copy-hex swatches, count-up stats + self-drawing sparklines, focus underline that pours left-to-right, springy tracked switch. | Directly fixes round-2's "yellow vanishes" critique, but it remains the most conventional premium-SaaS look of the four. Heaviest page again (largest screenshot at 3436px tall, most modules compiled); lots of per-card animation JS. Gold-as-structure walks close to beige-luxury cliche if the motion is missed. |
+| **kinetic-post** | swiss-precision in motion | Pure white ground, hairline grid `#E4E6EA`, ink `#101113`, yellow as signal only (`#FBD364` flap flash, `#E0B431` wipes); Archivo + IBM Plex Mono, six codified type roles. | The split-flap dispatch board: click a row and its manifest expands (verified — row toggles to `expanded`/`focused`); the hero mail-merge preview cycles real list rows live (observed changing between snapshots); odometers, wipe buttons, hard 2px press detent, published motion-rules spec. | Most conceptually committed direction — if the flap metaphor doesn't land, the whole page is the metaphor. Constant ambient cycling (flaps, merge preview, odometers) is attention-taxing on long sessions even with hover-to-pause, and the board's mono-caps density flirts with the same cold/editorial risk its swiss parent had. Tallest page of the round (4251px). |
+
+### Round-3 verification notes
+
+- Merges: 4/4 clean `--no-ff`, disjoint folders, shared files untouched
+  (diff vs `fa7f8f5` empty across all six shared files).
+- `npm run typecheck:ui`: exit 0. `npm run typecheck:design-concepts`:
+  exit 0. Index rewrite committed as `feat(new-ui): round-3 index update`.
+- Per owner directive this round ran in the owner's **real Chrome window**
+  (chrome-devtools MCP, tabs only, no isolated context, no extra windows).
+  Each route's own "CONCEPT ROUTE - <SLUG>" badge was confirmed in an a11y
+  snapshot before capture. Interactions exercised by hand: index card-link
+  hover; signal-press magnetic CTA hover + headline print-animation click;
+  sunshine-pop MAIL IT press; golden-standard gold-pour hover + swatch
+  copy-hex click; kinetic-post split-flap row click (manifest expanded,
+  merge headline observed cycling live).
+- Screenshots: `docs/temp/new-ui-screenshots/round3/{index,signal-press,
+  sunshine-pop,golden-standard,kinetic-post}.png`. signal-press is a
+  viewport-only capture (1920x911) due to its fixed-root scroll container;
+  the other four are true full-page captures.
+- Side effect of using the real window: the still-open round-2 tabs
+  auto-reloaded via HMR as round-3 routes compiled (visible as extra GETs
+  in the dev log). Harmless, but it is where the one Fast Refresh warning
+  surfaced.
+
+**Stage-2 gate unchanged:** the owner records the winning slug (or a blend)
+in `docs/temp/NEW_UI_DIRECTION_CHOICE.md`.
