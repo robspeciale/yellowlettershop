@@ -1,0 +1,337 @@
+/* TEMPORARY — dev-only concept route (sunshine-brutalist): stickers + sections. */
+
+/* ---- postage stamp (perforated edge via mask) ---- */
+.stamp {
+  filter: drop-shadow(4px 4px 0 var(--ink));
+  width: fit-content;
+}
+
+.stampBody {
+  --pr: 5px;
+  background: var(--card);
+  padding: 13px;
+  mask-image: radial-gradient(var(--pr), #0000 98%, #000 100%), linear-gradient(#000 0 0);
+  mask-size: calc(3 * var(--pr)) calc(3 * var(--pr)), calc(100% - 3 * var(--pr)) calc(100% - 3 * var(--pr));
+  mask-position: calc(-1.5 * var(--pr)) calc(-1.5 * var(--pr)), 50% 50%;
+  mask-repeat: round, no-repeat;
+}
+
+.stampInner {
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  padding: 14px 16px 12px;
+  display: grid;
+  gap: 3px;
+  place-items: center;
+  text-align: center;
+  min-width: 118px;
+}
+
+.stampGlyph {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.stampTitle {
+  font-family: var(--sb-font-display), 'Gabarito', sans-serif;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+
+.stampSub {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* ---- starburst sticker ---- */
+.burst {
+  filter: drop-shadow(4px 4px 0 var(--ink));
+  width: fit-content;
+}
+
+.burstShape {
+  --burst-size: 128px;
+  width: var(--burst-size);
+  height: var(--burst-size);
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  clip-path: polygon(50% 0%, 58.9% 11%, 71.7% 5%, 74.9% 18.7%, 89.1% 18.8%, 86% 32.6%, 98.7% 38.9%, 90% 50%, 98.7% 61.1%, 86% 67.4%, 89.1% 81.2%, 74.9% 81.3%, 71.7% 95%, 58.9% 89%, 50% 100%, 41.1% 89%, 28.3% 95%, 25.1% 81.3%, 10.9% 81.2%, 14% 67.4%, 1.3% 61.1%, 10% 50%, 1.3% 38.9%, 14% 32.6%, 10.9% 18.8%, 25.1% 18.7%, 28.3% 5%, 41.1% 11%);
+}
+
+.burstFill {
+  width: calc(100% - 7px);
+  height: calc(100% - 7px);
+  display: grid;
+  place-items: center;
+  text-align: center;
+  clip-path: inherit;
+  padding: 20px;
+}
+
+.burstText {
+  font-family: var(--sb-font-display), 'Gabarito', sans-serif;
+  font-weight: 900;
+  font-size: 19px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.burstSubText {
+  display: block;
+  font-family: var(--sb-font-body), 'Figtree', sans-serif;
+  font-weight: 700;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  margin-top: 3px;
+  text-transform: uppercase;
+}
+
+/* ---- pills / badges ---- */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-weight: 800;
+  font-size: 11.5px;
+  letter-spacing: 0.07em;
+  background: var(--card);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.pillSticker {
+  box-shadow: 2px 2px 0 0 var(--ink);
+  padding: 8px 16px;
+  font-size: 13px;
+  border-width: 2.5px;
+  border-radius: 12px;
+}
+
+/* ---- section shells ---- */
+.section {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 72px 40px 30px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 36px;
+  flex-wrap: wrap;
+}
+
+.sectionIndex {
+  background: var(--ink);
+  color: var(--yl-logo);
+  font-family: var(--sb-font-display), 'Gabarito', sans-serif;
+  font-weight: 800;
+  font-size: 15px;
+  border-radius: 10px;
+  padding: 8px 12px;
+  transform: rotate(-3deg);
+  box-shadow: 3px 3px 0 0 rgba(34, 29, 17, 0.3);
+}
+
+.sectionTitle {
+  font-size: clamp(30px, 3.6vw, 46px);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  margin: 0;
+  line-height: 1;
+}
+
+.sectionNote {
+  width: 100%;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  max-width: 62ch;
+  margin: 0;
+}
+
+/* ---- stats + product strip ---- */
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px;
+  margin-bottom: 26px;
+}
+
+.statCard {
+  border: var(--bw, 2.5px) solid var(--ink);
+  border-radius: var(--r-md, 14px);
+  background: var(--card);
+  padding: 18px 20px 16px;
+}
+
+.statValue {
+  font-family: var(--sb-font-display), 'Gabarito', sans-serif;
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+
+.statLabel {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: 8px;
+}
+
+.statDelta {
+  display: inline-block;
+  margin-top: 10px;
+  background: var(--tint);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.stripGrid {
+  display: grid;
+  grid-template-columns: 1.9fr 1.1fr;
+  gap: 22px;
+  align-items: start;
+}
+
+.campaignStack {
+  display: grid;
+  gap: 22px;
+}
+
+.campaignCard {
+  border: 2.5px solid var(--ink);
+  border-radius: var(--r-md, 14px);
+  background: var(--card);
+  padding: 20px 22px;
+  display: grid;
+  gap: 12px;
+}
+
+.campaignTop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.campaignName {
+  font-family: var(--sb-font-display), 'Gabarito', sans-serif;
+  font-size: 21px;
+  font-weight: 800;
+  margin-right: auto;
+}
+
+.campaignMeta {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.progressShell {
+  height: 18px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ground);
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  background: repeating-linear-gradient(-45deg, var(--yl-400) 0 10px, var(--yl-logo) 10px 20px);
+  border-right: 2px solid var(--ink);
+}
+
+.trackCard {
+  border: 2.5px solid var(--ink);
+  border-radius: var(--r-md, 14px);
+  background: var(--card);
+  box-shadow: 6px 6px 0 0 var(--ink);
+  padding: 20px 22px;
+}
+
+.trackTitle {
+  font-family: var(--sb-font-display), 'Gabarito', sans-serif;
+  font-weight: 800;
+  font-size: 18px;
+  margin: 0 0 14px;
+}
+
+.trackRow {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1.5px dashed rgba(34, 29, 17, 0.25);
+  align-items: baseline;
+}
+
+.trackRow:last-child {
+  border-bottom: none;
+}
+
+.trackDot {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--card);
+  align-self: center;
+}
+
+.trackEvent {
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.trackMeta {
+  display: block;
+  font-weight: 500;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.trackTime {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 980px) {
+  .statGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stripGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .section {
+    padding: 56px 24px 20px;
+  }
+}
+
+@media (max-width: 560px) {
+  .statGrid {
+    grid-template-columns: 1fr;
+  }
+}
