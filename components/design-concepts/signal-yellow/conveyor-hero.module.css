@@ -1,0 +1,233 @@
+/* signal-yellow concept — conveyor hero belt. CSS marquee (translateX loop
+   over two identical sets), paused on hover and disabled entirely under
+   prefers-reduced-motion. Mail-piece faces live in piece-faces.module.css. */
+
+.beltZone {
+  position: relative;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.beltLabel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: 0 28px 14px;
+  font-family: var(--sy-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--sy-ink);
+}
+
+.beltDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sy-red);
+  animation: syBlink 1.6s steps(2, jump-none) infinite;
+}
+
+.beltHint {
+  margin-left: auto;
+  color: var(--sy-ink-2);
+  opacity: 0.75;
+}
+
+@keyframes syBlink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* ---- stream ----------------------------------------------------------- */
+
+.streamWindow {
+  position: relative;
+  z-index: 2;
+  overflow: hidden;
+  padding: 158px 0 0;
+  margin-bottom: -58px;
+}
+
+.track {
+  display: flex;
+  width: max-content;
+  animation: syStream 48s linear infinite;
+}
+
+.streamWindow:hover .track,
+.streamWindow:focus-within .track {
+  animation-play-state: paused;
+}
+
+.trackSet {
+  display: flex;
+  align-items: flex-end;
+  gap: 30px;
+  padding-right: 30px;
+}
+
+@keyframes syStream {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track {
+    animation: none;
+  }
+
+  .beltDot {
+    animation: none;
+  }
+}
+
+/* ---- piece wrapper ----------------------------------------------------- */
+
+.piece {
+  position: relative;
+  cursor: pointer;
+  outline: none;
+}
+
+.piece:focus-visible {
+  outline: 3px solid var(--sy-ink);
+  outline-offset: 4px;
+}
+
+.pieceShadow {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -12px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(26, 21, 15, 0.28);
+  filter: blur(4px);
+  transition:
+    transform 220ms ease,
+    opacity 220ms ease;
+}
+
+.pieceShadow[data-lifted] {
+  transform: scaleX(1.12);
+  opacity: 0.55;
+}
+
+/* ---- telemetry stat card ----------------------------------------------- */
+
+.statCard {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 16px);
+  width: 216px;
+  margin-left: -108px;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 13px;
+  background: var(--sy-ink);
+  color: var(--sy-yellow);
+  border: 2px solid var(--sy-ink);
+  box-shadow: 4px 4px 0 var(--sy-yellow-500);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.statCampaign {
+  font-family: var(--sy-body);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--sy-white);
+}
+
+.statValue {
+  margin-top: 6px;
+  font-family: var(--sy-display);
+  font-size: 34px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--sy-yellow-400);
+}
+
+.statLabel {
+  margin-top: 3px;
+  font-family: var(--sy-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--sy-yellow);
+}
+
+.statDetail {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sy-ink-2);
+  font-family: var(--sy-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: #cbbd9c;
+}
+
+.statPointer {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  background: var(--sy-ink);
+  transform: rotate(45deg);
+}
+
+/* ---- belt band ----------------------------------------------------------- */
+
+.belt {
+  position: relative;
+  display: block;
+  height: 96px;
+  background: var(--sy-ink);
+}
+
+.beltHazard {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--sy-yellow-cta) 0 14px,
+    var(--sy-ink) 14px 28px
+  );
+  border-bottom: 2px solid var(--sy-ink);
+}
+
+.beltSurface {
+  position: absolute;
+  inset: 14px 0 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 42px,
+    rgba(251, 211, 100, 0.14) 42px 44px
+  );
+}
+
+@media (max-width: 640px) {
+  .streamWindow {
+    padding-top: 150px;
+  }
+
+  .beltHint {
+    display: none;
+  }
+}

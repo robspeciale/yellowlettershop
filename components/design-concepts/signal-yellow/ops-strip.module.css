@@ -1,0 +1,294 @@
+/* signal-yellow concept — operations strip (white utility zone). */
+
+.section {
+  background: var(--sy-white);
+  border-bottom: 3px solid var(--sy-ink);
+}
+
+.inner {
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: 72px 28px 84px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 40px;
+}
+
+.title {
+  margin: 14px 0 0;
+  font-family: var(--sy-display);
+  font-weight: 400;
+  font-size: clamp(34px, 4.6vw, 56px);
+  line-height: 0.96;
+  text-transform: uppercase;
+  color: var(--sy-ink);
+}
+
+.lede {
+  max-width: 44ch;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--sy-muted);
+}
+
+/* ---- stat tiles -------------------------------------------------------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+  margin-top: 44px;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 20px 18px;
+  border: 2px solid var(--sy-ink);
+  background: var(--sy-white);
+}
+
+.tile:first-child {
+  background: var(--sy-yellow);
+}
+
+.tileLabel {
+  font-family: var(--sy-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--sy-ink);
+}
+
+.tileValue {
+  margin-top: 12px;
+  font-family: var(--sy-display);
+  font-size: clamp(36px, 3.6vw, 52px);
+  line-height: 1;
+  color: var(--sy-ink);
+}
+
+.tileDelta {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sy-line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sy-muted);
+}
+
+.tile:first-child .tileDelta {
+  border-top-color: rgba(26, 21, 15, 0.25);
+  color: var(--sy-ink-2);
+}
+
+/* ---- boards ------------------------------------------------------------- */
+
+.boards {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.board {
+  border: 2px solid var(--sy-ink);
+  background: var(--sy-white);
+}
+
+.boardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  background: var(--sy-ink);
+  color: var(--sy-yellow);
+  font-family: var(--sy-body);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.boardMeta {
+  font-family: var(--sy-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: var(--sy-yellow-400);
+}
+
+/* campaigns */
+
+.campaignList,
+.logList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.campaignRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2.1fr) auto auto 84px auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--sy-line);
+}
+
+.campaignRow:first-child {
+  border-top: 0;
+}
+
+.campaignRow:hover {
+  background: var(--sy-tint);
+}
+
+.campaignName {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.campaignName strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--sy-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.campaignName span {
+  font-family: var(--sy-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--sy-muted);
+}
+
+.qty {
+  font-family: var(--sy-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sy-ink);
+  white-space: nowrap;
+}
+
+.progress {
+  height: 10px;
+  border: 1.5px solid var(--sy-ink);
+  background: var(--sy-zinc);
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--sy-yellow-cta);
+}
+
+/* dispatch log */
+
+.logRow {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 18px;
+  border-top: 1px solid var(--sy-line);
+}
+
+.logRow:first-child {
+  border-top: 0;
+}
+
+.logRow:hover {
+  background: var(--sy-tint);
+}
+
+.logTracking {
+  font-family: var(--sy-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--sy-ink);
+}
+
+.logEvent {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.logEvent strong {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--sy-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.logEvent span {
+  font-size: 11px;
+  color: var(--sy-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.logStamp {
+  font-family: var(--sy-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--sy-muted);
+  white-space: nowrap;
+}
+
+/* ---- responsive ----------------------------------------------------------- */
+
+@media (max-width: 1080px) {
+  .tiles {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .boards {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+
+  .campaignRow {
+    grid-template-columns: 1fr auto;
+  }
+
+  .qty,
+  .progress {
+    display: none;
+  }
+
+  .logStamp {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .tiles {
+    grid-template-columns: 1fr;
+  }
+}
