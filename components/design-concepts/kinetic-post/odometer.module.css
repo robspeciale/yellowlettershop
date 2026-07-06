@@ -1,0 +1,38 @@
+/* TEMPORARY — dev-only concept route (round 3, "kinetic-post"). */
+
+.odo {
+  display: inline-block;
+  font-family: var(--kp-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.track {
+  display: inline-flex;
+  align-items: flex-start;
+}
+
+.sym {
+  display: inline-block;
+  height: 1em;
+  line-height: 1;
+}
+
+.win {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  line-height: 1;
+}
+
+.strip {
+  display: block;
+  will-change: transform;
+}
+
+.cell {
+  display: block;
+  height: 1em;
+  line-height: 1;
+  text-align: center;
+}
