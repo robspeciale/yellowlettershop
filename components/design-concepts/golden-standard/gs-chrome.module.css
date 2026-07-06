@@ -1,0 +1,97 @@
+/*
+ * TEMPORARY — dev-only concept route ("golden-standard"), not shipping UI.
+ * Page chrome: gilded section rules, fixed dev badge, gilded footer strip.
+ */
+
+/* gilded hairline rule between sections — structural gold, always on */
+
+.gildedRule {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 8px 0;
+}
+
+.gildedRule::before,
+.gildedRule::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--gs-gilt);
+}
+
+.gildedOrdinal {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  font-family: var(--gs-font-display), system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gs-gold-text);
+  white-space: nowrap;
+}
+
+.gildedOrdinalNum {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(
+    120deg,
+    #9c720c,
+    var(--gs-gold-500) 42%,
+    var(--gs-gold-cta) 70%,
+    #a87c0a
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.devBadge {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.84);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(224, 180, 49, 0.55);
+  box-shadow: 0 6px 20px -8px rgba(138, 101, 8, 0.35);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gs-ink-soft);
+}
+
+.devBadgeDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #fde68a, var(--gs-gold-cta));
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.8);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 26px 0 40px;
+  font-size: 13px;
+  color: var(--gs-muted);
+}
+
+.footerRule {
+  height: 1px;
+  background: var(--gs-gilt);
+}

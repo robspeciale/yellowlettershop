@@ -1,0 +1,137 @@
+/*
+ * TEMPORARY — dev-only concept route ("golden-standard"), not shipping UI.
+ * USPS tracking timeline: a gold progress line that draws itself on
+ * scroll-into-view, gilded step dots, and a softly pulsing current step.
+ * Static (line drawn, pulse off) under prefers-reduced-motion.
+ */
+
+.orderMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  border-radius: var(--gs-radius-md);
+  background: rgba(251, 211, 100, 0.14);
+  border: 1px solid rgba(224, 180, 49, 0.35);
+}
+
+.orderQty {
+  font-family: var(--gs-font-display), system-ui, sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline {
+  position: relative;
+  flex: 1;
+}
+
+.timelineList {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 4px;
+}
+
+.timelineRail {
+  position: absolute;
+  left: 9px;
+  top: 10px;
+  bottom: 26px;
+  width: 2px;
+  background: var(--gs-line-soft);
+}
+
+.timelineFill {
+  position: absolute;
+  left: 9px;
+  top: 10px;
+  width: 2px;
+  height: calc(100% - 36px);
+  background: linear-gradient(180deg, var(--gs-gold-cta), var(--gs-gold-logo));
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 1.1s cubic-bezier(0.22, 0.68, 0.36, 1) 0.25s;
+}
+
+[data-seen='true'] .timelineFill {
+  transform: scaleY(0.66);
+}
+
+.step {
+  position: relative;
+  padding: 0 0 20px 28px;
+}
+
+.stepDot {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--gs-surface-solid);
+  border: 2px solid var(--gs-line);
+}
+
+.stepDone .stepDot {
+  background: radial-gradient(circle at 35% 30%, #fde9a8, var(--gs-gold-cta));
+  border-color: var(--gs-gold-cta);
+}
+
+.stepCurrent .stepDot {
+  border-color: var(--gs-gold-cta);
+  box-shadow: 0 0 0 4px rgba(251, 211, 100, 0.35);
+  animation: gsPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes gsPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 4px rgba(251, 211, 100, 0.35);
+  }
+
+  50% {
+    box-shadow: 0 0 0 7px rgba(251, 211, 100, 0.16);
+  }
+}
+
+.stepLabel {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gs-ink);
+}
+
+.stepPending .stepLabel {
+  color: var(--gs-muted);
+  font-weight: 500;
+}
+
+.stepDate {
+  font-size: 12px;
+  color: var(--gs-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepNote {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--gs-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timelineFill {
+    transition: none;
+    transform: scaleY(0.66);
+  }
+
+  .stepCurrent .stepDot {
+    animation: none;
+  }
+}

@@ -1,0 +1,126 @@
+/*
+ * TEMPORARY — dev-only concept route ("golden-standard"), not shipping UI.
+ * Control specimens: the springy gold toggle and the quiet dense data
+ * table (the system going quiet for data).
+ */
+
+/* ---------- springy toggle ---------- */
+
+.toggle {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--gs-line);
+  background: rgba(33, 28, 17, 0.08);
+  cursor: pointer;
+  transition: background-color 0.3s ease, border-color 0.3s ease;
+}
+
+.toggleOn {
+  composes: toggle;
+  background: linear-gradient(180deg, #fde28a, var(--gs-gold-logo));
+  border-color: rgba(224, 180, 49, 0.7);
+}
+
+.toggle:hover {
+  border-color: rgba(224, 180, 49, 0.6);
+}
+
+.toggle:active .toggleKnob {
+  width: 26px;
+}
+
+.toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(224, 180, 49, 0.42);
+}
+
+.toggleKnob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(33, 28, 17, 0.3);
+  transition: transform 0.45s cubic-bezier(0.34, 1.8, 0.5, 0.9),
+    width 0.2s ease;
+}
+
+.toggleOn .toggleKnob {
+  transform: translateX(22px);
+}
+
+.toggleOn:active .toggleKnob {
+  transform: translateX(18px);
+}
+
+.toggleLabel {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--gs-ink-soft);
+}
+
+/* ---------- quiet dense table ---------- */
+
+.quietTableWrap {
+  overflow-x: auto;
+}
+
+.quietTable {
+  width: 100%;
+  min-width: 420px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.quietTable th {
+  padding: 6px 8px;
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--gs-muted);
+  border-bottom: 1px solid var(--gs-line);
+}
+
+.quietTable td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--gs-line-soft);
+  color: var(--gs-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.quietTable tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.quietTable tbody tr:hover {
+  background: rgba(251, 211, 100, 0.08);
+}
+
+.quietTable tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.quietNum {
+  text-align: right;
+}
+
+.quietStrong {
+  font-weight: 600;
+  color: var(--gs-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle,
+  .toggleKnob,
+  .quietTable tbody tr {
+    transition: none;
+  }
+}

@@ -1,0 +1,332 @@
+/*
+ * TEMPORARY — dev-only concept route ("golden-standard"), not shipping UI.
+ * Design tokens + shared primitives: page shell, gilded rules, liquid-fill
+ * buttons, gold numerals, section chrome, dev badge, footer.
+ * Gold is STRUCTURAL here — hairlines, numerals, and panels carry it at
+ * rest; interaction only intensifies it.
+ */
+
+.tokens {
+  /* ground — warm neutral daylight */
+  --gs-ground: #fbf8f1;
+  --gs-ground-deep: #f5efe3;
+  --gs-surface: rgba(255, 255, 255, 0.76);
+  --gs-surface-solid: #ffffff;
+
+  /* ink */
+  --gs-ink: #211c11;
+  --gs-ink-soft: #4a4437;
+  --gs-muted: #7d7466;
+
+  /* brand gold family (logo-sampled + code-side) */
+  --gs-gold-logo: #fbd364;
+  --gs-gold-hover: #f6cf62;
+  --gs-gold-400: #facc15;
+  --gs-gold-cta: #e0b431;
+  --gs-gold-500: #eab308;
+  --gs-gold-text: #8a6508;
+
+  /* lines + depth */
+  --gs-line: rgba(33, 28, 17, 0.1);
+  --gs-line-soft: rgba(33, 28, 17, 0.06);
+  --gs-gilt: linear-gradient(
+    90deg,
+    rgba(224, 180, 49, 0),
+    rgba(224, 180, 49, 0.75) 18%,
+    var(--gs-gold-logo) 50%,
+    rgba(224, 180, 49, 0.75) 82%,
+    rgba(224, 180, 49, 0)
+  );
+  --gs-shadow-card: 0 1px 2px rgba(33, 28, 17, 0.04),
+    0 14px 36px -14px rgba(138, 101, 8, 0.18);
+  --gs-shadow-float: 0 2px 6px rgba(33, 28, 17, 0.05),
+    0 30px 70px -24px rgba(138, 101, 8, 0.3);
+
+  --gs-radius-lg: 20px;
+  --gs-radius-md: 14px;
+  --gs-radius-sm: 9px;
+}
+
+.page {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  background: var(--gs-ground);
+  color: var(--gs-ink);
+  font-family: var(--gs-font-body), system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page ::selection {
+  background: rgba(251, 211, 100, 0.45);
+  color: var(--gs-ink);
+}
+
+.container {
+  width: min(1180px, calc(100% - 48px));
+  margin-inline: auto;
+}
+
+/* ---------- gold numerals (structural gold) ---------- */
+
+.goldNumeral {
+  background: linear-gradient(
+    120deg,
+    #9c720c,
+    var(--gs-gold-500) 42%,
+    var(--gs-gold-cta) 70%,
+    #a87c0a
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ---------- buttons: liquid gold fill + press dimple ---------- */
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 22px;
+  border-radius: 12px;
+  font-family: var(--gs-font-body), system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  line-height: 1;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease,
+    background-color 0.25s ease, transform 0.16s ease;
+}
+
+.btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--gs-gold-cta), 0 0 0 4px rgba(224, 180, 49, 0.32);
+}
+
+.btnLabel {
+  position: relative;
+  z-index: 2;
+  transition: color 0.3s ease 0.06s;
+}
+
+/* primary: ink vessel, liquid gold pours up to fill it on hover */
+.btnPrimary {
+  composes: btn;
+  overflow: hidden;
+  background: var(--gs-ink);
+  color: #fdfbf6;
+  border: 1px solid rgba(224, 180, 49, 0.35);
+}
+
+.btnPrimary::before {
+  content: '';
+  position: absolute;
+  left: -12%;
+  right: -12%;
+  top: 0;
+  bottom: -3px;
+  z-index: 1;
+  background: linear-gradient(
+    180deg,
+    #fde28a,
+    var(--gs-gold-logo) 46%,
+    var(--gs-gold-cta)
+  );
+  border-radius: 46% 52% 0 0 / 110% 130% 0 0;
+  transform: translateY(114%);
+  transition: transform 0.5s cubic-bezier(0.3, 0.7, 0.25, 1),
+    border-radius 0.5s ease;
+}
+
+.btnPrimary:hover,
+.btnPrimary[data-spec='hover'] {
+  border-color: var(--gs-gold-cta);
+  box-shadow: 0 1px 2px rgba(33, 28, 17, 0.18),
+    0 12px 30px -10px rgba(224, 180, 49, 0.6);
+}
+
+.btnPrimary:hover::before,
+.btnPrimary[data-spec='hover']::before {
+  transform: translateY(0);
+  border-radius: 0;
+}
+
+.btnPrimary:hover .btnLabel,
+.btnPrimary[data-spec='hover'] .btnLabel {
+  color: var(--gs-ink);
+}
+
+/* press dimple — sinks and darkens like a thumb in soft metal */
+.btnPrimary:active,
+.btnPrimary[data-spec='pressed'] {
+  transform: translateY(1px) scale(0.975);
+  box-shadow: inset 0 3px 9px rgba(33, 28, 17, 0.32),
+    0 1px 2px rgba(33, 28, 17, 0.12);
+}
+
+.btnPrimary[data-spec='pressed'] {
+  border-color: var(--gs-gold-cta);
+}
+
+.btnPrimary[data-spec='pressed']::before {
+  transform: translateY(0);
+  border-radius: 0;
+  filter: brightness(0.92);
+}
+
+.btnPrimary[data-spec='pressed'] .btnLabel {
+  color: var(--gs-ink);
+}
+
+/* quiet secondary — warm wash, gilded border on hover */
+.btnQuiet {
+  composes: btn;
+  background: transparent;
+  color: var(--gs-ink);
+  border: 1px solid var(--gs-line);
+}
+
+.btnQuiet:hover {
+  background: rgba(251, 211, 100, 0.14);
+  border-color: rgba(224, 180, 49, 0.55);
+}
+
+.btnQuiet:active {
+  transform: translateY(1px) scale(0.985);
+  background: rgba(251, 211, 100, 0.22);
+  box-shadow: inset 0 2px 6px rgba(138, 101, 8, 0.14);
+}
+
+/* text-level gold link */
+.goldLink {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gs-gold-text);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.goldLink::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 100%;
+  bottom: -3px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--gs-gold-cta), rgba(251, 211, 100, 0.25));
+  transition: right 0.3s ease;
+}
+
+.goldLink:hover::after,
+.goldLink:focus-visible::after {
+  right: 0;
+}
+
+.goldLink:hover {
+  color: #6d4f06;
+}
+
+.goldLink:active {
+  transform: translateY(1px);
+}
+
+.goldLink:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: 0 0 0 3px rgba(224, 180, 49, 0.35);
+}
+
+/* ---------- section chrome ---------- */
+
+.section {
+  position: relative;
+  padding: 88px 0;
+}
+
+.sectionDeep {
+  composes: section;
+  background: linear-gradient(
+    180deg,
+    var(--gs-ground) 0%,
+    var(--gs-ground-deep) 18%,
+    var(--gs-ground-deep) 82%,
+    var(--gs-ground) 100%
+  );
+}
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gs-gold-text);
+}
+
+.kicker::before {
+  content: '';
+  width: 26px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--gs-gold-cta), transparent);
+}
+
+.sectionTitle {
+  margin: 14px 0 10px;
+  font-family: var(--gs-font-display), system-ui, sans-serif;
+  font-size: clamp(28px, 3.4vw, 40px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  color: var(--gs-ink);
+}
+
+.sectionLede {
+  max-width: 580px;
+  margin: 0;
+  font-size: 16.5px;
+  color: var(--gs-ink-soft);
+}
+
+/* ---------- reduced motion: gold stays, motion goes ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .btnLabel,
+  .goldLink,
+  .goldLink::after {
+    transition: none;
+  }
+
+  .btnPrimary::before {
+    display: none;
+  }
+
+  .btnPrimary:hover,
+  .btnPrimary[data-spec='hover'] {
+    background: var(--gs-gold-logo);
+    color: var(--gs-ink);
+  }
+
+  .btnPrimary:hover .btnLabel,
+  .btnPrimary[data-spec='hover'] .btnLabel {
+    color: var(--gs-ink);
+  }
+
+  .btn:active {
+    transform: none;
+  }
+}

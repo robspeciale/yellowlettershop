@@ -1,0 +1,253 @@
+/*
+ * TEMPORARY — dev-only concept route ("golden-standard"), not shipping UI.
+ * Nav mock, hero composition, and the STANDING sun-gradient panel — gold
+ * that exists with zero pointer input. The sun brightens subtly when the
+ * primary CTA is hovered (:has), and the whole panel is the backdrop for
+ * the signature tilt cards.
+ */
+
+/* ---------- hero ---------- */
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 96px;
+}
+
+.heroInner {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+  gap: 44px;
+  align-items: center;
+  padding-top: 64px;
+}
+
+.heroCopy {
+  max-width: 600px;
+}
+
+.headline {
+  margin: 18px 0 0;
+  font-family: var(--gs-font-display), system-ui, sans-serif;
+  font-size: clamp(40px, 5.2vw, 66px);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  color: var(--gs-ink);
+  text-wrap: balance;
+}
+
+.headlineGold {
+  background: linear-gradient(96deg, #a87c0a, var(--gs-gold-500) 45%, #b8860b);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.subcopy {
+  max-width: 470px;
+  margin: 20px 0 0;
+  font-size: 17px;
+  line-height: 1.62;
+  color: var(--gs-ink-soft);
+}
+
+.heroCtas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 32px;
+}
+
+.proofLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.proofChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--gs-line-soft);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--gs-muted);
+  text-decoration: none;
+  transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease,
+    transform 0.18s ease, box-shadow 0.2s ease;
+}
+
+.proofChip::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--gs-gold-cta);
+  transition: box-shadow 0.2s ease;
+}
+
+.proofChip:hover {
+  color: var(--gs-ink);
+  border-color: rgba(224, 180, 49, 0.55);
+  background: rgba(251, 211, 100, 0.12);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px -8px rgba(138, 101, 8, 0.4);
+}
+
+.proofChip:hover::before {
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.9);
+}
+
+.proofChip:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.proofChip:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(224, 180, 49, 0.38);
+}
+
+/* ---------- standing sun panel (structural gold, no pointer needed) ---------- */
+
+.sunPanel {
+  position: relative;
+  border-radius: 28px;
+  padding: 26px 24px 30px;
+  background:
+    radial-gradient(
+      120% 90% at 50% -12%,
+      rgba(251, 211, 100, 0.85),
+      rgba(246, 207, 98, 0.45) 34%,
+      rgba(251, 211, 100, 0.16) 62%,
+      rgba(255, 255, 255, 0.05) 100%
+    ),
+    linear-gradient(180deg, #fff7de, #fbf4e4 60%, rgba(255, 255, 255, 0.4));
+  border: 1px solid rgba(224, 180, 49, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 34px 80px -30px rgba(138, 101, 8, 0.38);
+}
+
+.sunDisc {
+  position: absolute;
+  left: 50%;
+  top: -74px;
+  width: 220px;
+  height: 220px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(255, 244, 204, 0.95),
+    rgba(251, 211, 100, 0.65) 40%,
+    rgba(250, 204, 21, 0.22) 66%,
+    transparent 74%
+  );
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+
+.sunGlowBoost {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    110% 80% at 50% -10%,
+    rgba(253, 226, 138, 0.55),
+    rgba(251, 211, 100, 0.18) 50%,
+    transparent 78%
+  );
+  transition: opacity 0.5s ease;
+}
+
+/* the hero sun brightens when the primary CTA is hovered */
+.hero:has(.ctaSun:hover) .sunGlowBoost {
+  opacity: 1;
+}
+
+.hero:has(.ctaSun:hover) .sunDisc {
+  transform: translateX(-50%) scale(1.07);
+}
+
+.sunPanelCards {
+  position: relative;
+  display: grid;
+  gap: 18px;
+}
+
+.heroCardMain {
+  transform: rotate(1.1deg);
+}
+
+.heroCardAlt {
+  transform: rotate(-1.2deg) translateX(-12px);
+  max-width: 88%;
+}
+
+.sunPanelFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gs-gold-text);
+}
+
+.sunPanelFootRule {
+  flex: 1;
+  height: 1px;
+  background: var(--gs-gilt);
+}
+
+@media (max-width: 980px) {
+  .heroInner {
+    grid-template-columns: 1fr;
+    padding-top: 48px;
+  }
+
+  .heroCardMain,
+  .heroCardAlt {
+    transform: none;
+    max-width: none;
+  }
+}
+
+/* ---------- ambient backdrop haze ---------- */
+
+.haze {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    900px 480px at 72% -8%,
+    rgba(251, 211, 100, 0.28),
+    rgba(251, 211, 100, 0.08) 55%,
+    transparent 80%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proofChip,
+  .sunDisc,
+  .sunGlowBoost {
+    transition: none;
+  }
+
+  .proofChip:active,
+  .proofChip:hover {
+    transform: none;
+  }
+}

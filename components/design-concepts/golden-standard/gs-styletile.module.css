@@ -1,0 +1,264 @@
+/*
+ * TEMPORARY — dev-only concept route ("golden-standard"), not shipping UI.
+ * Style tile: copyable brand swatches, type scale, button specimen set
+ * (default/hover/pressed), gold-pour input, springy toggle, and a quiet
+ * dense data table proving the system settles down for data.
+ */
+
+.tileGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 44px;
+}
+
+.tileCard {
+  padding: 22px;
+}
+
+.tileLabel {
+  margin: 0 0 16px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gs-muted);
+}
+
+@media (max-width: 900px) {
+  .tileGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- swatches (click to copy) ---------- */
+
+.swatchGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.swatch {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease,
+    transform 0.18s ease;
+}
+
+.swatch:hover {
+  border-color: rgba(224, 180, 49, 0.45);
+  background: rgba(255, 255, 255, 0.7);
+  transform: translateY(-2px);
+}
+
+.swatch:hover .swatchChip {
+  transform: scale(1.08);
+  box-shadow: 0 6px 14px -6px rgba(138, 101, 8, 0.5);
+}
+
+.swatch:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.swatch:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(224, 180, 49, 0.42);
+}
+
+.swatchChip {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid rgba(33, 28, 17, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.swatchName {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gs-ink);
+  line-height: 1.3;
+}
+
+.swatchHex {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--gs-gold-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.swatchRole {
+  display: block;
+  font-size: 11px;
+  color: var(--gs-muted);
+  line-height: 1.35;
+}
+
+.swatchCopied .swatchHex {
+  color: #4d7c0f;
+}
+
+/* ---------- type scale ---------- */
+
+.typeRow {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--gs-line-soft);
+}
+
+.typeRow:last-child {
+  border-bottom: none;
+}
+
+.typeMeta {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gs-muted);
+}
+
+.typeDisplay {
+  font-family: var(--gs-font-display), system-ui, sans-serif;
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  color: var(--gs-ink);
+}
+
+.typeH2 {
+  font-family: var(--gs-font-display), system-ui, sans-serif;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--gs-ink);
+}
+
+.typeBody {
+  margin: 0;
+  max-width: 420px;
+  font-size: 16px;
+  line-height: 1.62;
+  color: var(--gs-ink-soft);
+}
+
+.typeCaption {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gs-muted);
+}
+
+/* ---------- specimen rows ---------- */
+
+.specimenRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--gs-line-soft);
+}
+
+.specimenRow:last-child {
+  border-bottom: none;
+}
+
+.specimenNote {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--gs-muted);
+}
+
+/* ---------- input with the gold pour underline ---------- */
+
+.field {
+  position: relative;
+  flex: 1;
+  min-width: 230px;
+}
+
+.input {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 11px 11px 3px 3px;
+  border: 1px solid var(--gs-line);
+  border-bottom-color: rgba(224, 180, 49, 0.4);
+  background: rgba(255, 255, 255, 0.75);
+  font: inherit;
+  font-size: 14.5px;
+  color: var(--gs-ink);
+  transition: border-color 0.25s ease, background-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.input::placeholder {
+  color: var(--gs-muted);
+}
+
+.input:hover {
+  border-color: rgba(224, 180, 49, 0.5);
+  background: rgba(255, 255, 255, 0.95);
+}
+
+.input:focus {
+  outline: none;
+  border-color: rgba(224, 180, 49, 0.65);
+  box-shadow: 0 0 0 4px rgba(251, 211, 100, 0.22);
+}
+
+/* the pour: a 2px gold line filling left → right on focus */
+.field::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--gs-gold-cta), var(--gs-gold-logo), var(--gs-gold-400));
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.45s cubic-bezier(0.22, 0.68, 0.36, 1);
+  pointer-events: none;
+}
+
+.field:focus-within::after {
+  transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swatch,
+  .swatchChip,
+  .input,
+  .field::after {
+    transition: none;
+  }
+
+  .swatch:hover,
+  .swatch:active {
+    transform: none;
+  }
+
+  .field:focus-within::after {
+    transform: scaleX(1);
+  }
+}

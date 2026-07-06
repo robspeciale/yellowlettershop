@@ -1,0 +1,139 @@
+/*
+ * TEMPORARY — dev-only concept route ("golden-standard"), not shipping UI.
+ * In-page nav mock: wordmark with glowing sun dot, links with a sliding
+ * gold underline (standing gold underline on the active link), designed
+ * hover/press/focus-visible on everything.
+ */
+
+.nav {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px 0 18px;
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--gs-font-display), system-ui, sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--gs-ink);
+  text-decoration: none;
+  border-radius: 8px;
+  transition: transform 0.2s ease;
+}
+
+.wordmark:hover {
+  transform: translateY(-1px);
+}
+
+.wordmark:hover .wordmarkSun {
+  box-shadow: 0 0 0 4px rgba(251, 211, 100, 0.4), 0 0 20px rgba(250, 204, 21, 0.75);
+}
+
+.wordmark:active {
+  transform: translateY(0);
+}
+
+.wordmark:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(224, 180, 49, 0.4);
+}
+
+.wordmarkSun {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 32% 28%, #fde9a8, var(--gs-gold-logo) 55%, var(--gs-gold-cta));
+  box-shadow: 0 0 0 3px rgba(251, 211, 100, 0.28), 0 0 14px rgba(250, 204, 21, 0.55);
+  transition: box-shadow 0.25s ease;
+}
+
+.navLinks {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.navLink {
+  position: relative;
+  padding: 4px 2px;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--gs-ink-soft);
+  text-decoration: none;
+  border-radius: 6px;
+  transition: color 0.2s ease, transform 0.15s ease;
+}
+
+.navLink::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 100%;
+  bottom: -3px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--gs-gold-cta), rgba(251, 211, 100, 0.25));
+  transition: right 0.3s cubic-bezier(0.22, 0.68, 0.36, 1);
+}
+
+.navLink:hover {
+  color: var(--gs-ink);
+}
+
+.navLink:hover::after {
+  right: 0;
+}
+
+.navLink:active {
+  transform: translateY(1px);
+}
+
+.navLink:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(224, 180, 49, 0.38);
+}
+
+.navLinkActive {
+  composes: navLink;
+  color: var(--gs-ink);
+  font-weight: 600;
+}
+
+.navLinkActive::after {
+  right: 0;
+  background: linear-gradient(90deg, var(--gs-gold-cta), var(--gs-gold-logo));
+}
+
+.navActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 880px) {
+  .navLinks {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wordmark,
+  .wordmarkSun,
+  .navLink,
+  .navLink::after {
+    transition: none;
+  }
+
+  .navLink:active,
+  .wordmark:hover {
+    transform: none;
+  }
+}
