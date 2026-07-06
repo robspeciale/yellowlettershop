@@ -1,0 +1,323 @@
+/*
+ * TEMPORARY — dev-only concept route ("golden-hour"), not shipping UI.
+ * Design tokens + shared primitives: page shell, glass cards, cursor-sheen
+ * layers, buttons, section chrome, dev badge.
+ */
+
+.tokens {
+  /* ground — warm neutral daylight, NOT pale yellow */
+  --gh-ground: #faf7f2;
+  --gh-ground-deep: #f4efe7;
+  --gh-surface: rgba(255, 255, 255, 0.74);
+  --gh-surface-solid: #ffffff;
+
+  /* ink */
+  --gh-ink: #221d12;
+  --gh-ink-soft: #4a4437;
+  --gh-muted: #7d7466;
+
+  /* brand gold family (logo-sampled + code-side) */
+  --gh-gold-logo: #fbd364;
+  --gh-gold-hover: #f6cf62;
+  --gh-gold-400: #facc15;
+  --gh-gold-cta: #e0b431;
+  --gh-gold-500: #eab308;
+  --gh-gold-text: #8a6508; /* text-safe deep gold on light ground */
+
+  /* lines + depth */
+  --gh-line: rgba(34, 29, 18, 0.1);
+  --gh-line-soft: rgba(34, 29, 18, 0.06);
+  --gh-shadow-card: 0 1px 2px rgba(34, 29, 18, 0.04),
+    0 14px 36px -14px rgba(138, 101, 8, 0.16);
+  --gh-shadow-float: 0 2px 6px rgba(34, 29, 18, 0.05),
+    0 28px 64px -22px rgba(138, 101, 8, 0.26);
+
+  --gh-radius-lg: 20px;
+  --gh-radius-md: 14px;
+  --gh-radius-sm: 9px;
+}
+
+.page {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  background: var(--gh-ground);
+  color: var(--gh-ink);
+  font-family: var(--gh-font-body), system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page ::selection {
+  background: rgba(251, 211, 100, 0.45);
+  color: var(--gh-ink);
+}
+
+.container {
+  width: min(1160px, calc(100% - 48px));
+  margin-inline: auto;
+}
+
+/* ---------- glass card + cursor-tracked gold sheen ---------- */
+
+.card {
+  position: relative;
+  background: var(--gh-surface);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--gh-line);
+  border-radius: var(--gh-radius-lg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), var(--gh-shadow-card);
+}
+
+.sheen {
+  overflow: hidden;
+}
+
+.sheenGlow,
+.sheenEdge {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.sheenGlow {
+  background: radial-gradient(
+    360px circle at var(--gh-mx, 50%) var(--gh-my, -80px),
+    rgba(251, 211, 100, 0.24),
+    rgba(251, 211, 100, 0.08) 45%,
+    transparent 72%
+  );
+}
+
+/* the border itself catches the light — masked ring layer */
+.sheenEdge {
+  padding: 1px;
+  background: radial-gradient(
+    300px circle at var(--gh-mx, 50%) var(--gh-my, -80px),
+    rgba(224, 180, 49, 0.95),
+    rgba(251, 211, 100, 0.3) 45%,
+    transparent 75%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.sheen:hover .sheenGlow,
+.sheen:hover .sheenEdge {
+  opacity: 1;
+}
+
+/* fully static under reduced motion: no glow chase, a fixed gilt top edge */
+.sheen[data-reduced='true'] .sheenGlow,
+.sheen[data-reduced='true'] .sheenEdge {
+  transition: none;
+  opacity: 0;
+}
+
+.sheen[data-reduced='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0 12% auto 12%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(224, 180, 49, 0.55),
+    transparent
+  );
+}
+
+/* ---------- buttons ---------- */
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 22px;
+  border-radius: 12px;
+  font-family: var(--gh-font-body), system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  line-height: 1;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease,
+    background-color 0.25s ease, transform 0.15s ease;
+}
+
+.btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--gh-gold-cta), 0 0 0 4px rgba(224, 180, 49, 0.3);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+/* primary: ink with a gold light-sweep on hover — never flat yellow */
+.btnPrimary {
+  composes: btn;
+  overflow: hidden;
+  background: var(--gh-ink);
+  color: #fdfbf6;
+  border: 1px solid rgba(251, 211, 100, 0);
+}
+
+.btnPrimary::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  transform: translateX(-130%) skewX(-16deg);
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgba(251, 211, 100, 0.55) 50%,
+    rgba(250, 204, 21, 0.25) 58%,
+    transparent 70%
+  );
+  transition: transform 0.7s cubic-bezier(0.22, 0.68, 0.36, 1);
+}
+
+.btnPrimary:hover {
+  border-color: rgba(224, 180, 49, 0.75);
+  box-shadow: 0 1px 2px rgba(34, 29, 18, 0.2),
+    0 10px 28px -10px rgba(224, 180, 49, 0.55);
+}
+
+.btnPrimary:hover::before {
+  transform: translateX(130%) skewX(-16deg);
+}
+
+/* quiet secondary */
+.btnQuiet {
+  composes: btn;
+  background: transparent;
+  color: var(--gh-ink);
+  border: 1px solid var(--gh-line);
+}
+
+.btnQuiet:hover {
+  background: rgba(251, 211, 100, 0.12);
+  border-color: rgba(224, 180, 49, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .btnPrimary::before {
+    transition: none;
+  }
+
+  .btnPrimary::before {
+    display: none;
+  }
+}
+
+/* ---------- section chrome ---------- */
+
+.section {
+  position: relative;
+  padding: 96px 0;
+}
+
+.sectionDeep {
+  composes: section;
+  background: linear-gradient(
+    180deg,
+    var(--gh-ground) 0%,
+    var(--gh-ground-deep) 18%,
+    var(--gh-ground-deep) 82%,
+    var(--gh-ground) 100%
+  );
+}
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gh-gold-text);
+}
+
+.kicker::before {
+  content: '';
+  width: 22px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--gh-gold-cta), transparent);
+}
+
+.sectionTitle {
+  margin: 14px 0 10px;
+  font-family: var(--gh-font-display), system-ui, sans-serif;
+  font-size: clamp(28px, 3.4vw, 40px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  color: var(--gh-ink);
+}
+
+.sectionLede {
+  max-width: 560px;
+  margin: 0;
+  font-size: 16.5px;
+  color: var(--gh-ink-soft);
+}
+
+/* ---------- fixed dev badge ---------- */
+
+.devBadge {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(224, 180, 49, 0.55);
+  box-shadow: 0 6px 20px -8px rgba(138, 101, 8, 0.35);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gh-ink-soft);
+}
+
+.devBadgeDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #fde68a, var(--gh-gold-cta));
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.8);
+}
+
+/* ---------- footer strip ---------- */
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 28px 0 40px;
+  border-top: 1px solid var(--gh-line-soft);
+  font-size: 13px;
+  color: var(--gh-muted);
+}
