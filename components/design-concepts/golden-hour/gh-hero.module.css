@@ -1,0 +1,322 @@
+/*
+ * TEMPORARY — dev-only concept route ("golden-hour"), not shipping UI.
+ * In-page nav mock, hero composition, and the volumetric sun-gradient
+ * layers (layered radial/conic CSS gradients, slow ambient animation,
+ * cursor lean applied by hero-sun.tsx via motion springs).
+ */
+
+/* ---------- nav mock ---------- */
+
+.nav {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px 0 18px;
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 9px;
+  font-family: var(--gh-font-display), system-ui, sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--gh-ink);
+  text-decoration: none;
+}
+
+.wordmarkSun {
+  align-self: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 32% 28%, #fde9a8, var(--gh-gold-logo) 55%, var(--gh-gold-cta));
+  box-shadow: 0 0 0 3px rgba(251, 211, 100, 0.28), 0 0 14px rgba(250, 204, 21, 0.55);
+}
+
+.navLinks {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.navLink {
+  position: relative;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--gh-ink-soft);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.navLink:hover {
+  color: var(--gh-ink);
+}
+
+.navLink::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 100%;
+  bottom: -6px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--gh-gold-cta), rgba(251, 211, 100, 0.2));
+  transition: right 0.3s ease;
+}
+
+.navLink:hover::after {
+  right: 0;
+}
+
+.navActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 860px) {
+  .navLinks {
+    display: none;
+  }
+}
+
+/* ---------- hero ---------- */
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 120px;
+}
+
+.heroInner {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 48px;
+  align-items: center;
+  padding-top: 84px;
+}
+
+.heroCopy {
+  max-width: 620px;
+}
+
+.headline {
+  margin: 18px 0 0;
+  font-family: var(--gh-font-display), system-ui, sans-serif;
+  font-size: clamp(42px, 5.6vw, 72px);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  color: var(--gh-ink);
+  text-wrap: balance;
+}
+
+.headlineGold {
+  color: var(--gh-gold-text);
+  background: linear-gradient(96deg, #a87c0a, var(--gh-gold-500) 45%, #b8860b);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.subcopy {
+  max-width: 480px;
+  margin: 22px 0 0;
+  font-size: 17.5px;
+  line-height: 1.62;
+  color: var(--gh-ink-soft);
+}
+
+.heroCtas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 34px;
+}
+
+.proofLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-top: 30px;
+  font-size: 13px;
+  color: var(--gh-muted);
+}
+
+.proofItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.proofItem::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--gh-gold-cta);
+}
+
+/* floating glass card cluster */
+
+.heroCards {
+  position: relative;
+  display: grid;
+  gap: 18px;
+  padding: 12px 0;
+}
+
+.heroCardTilt {
+  transform: rotate(1.6deg);
+}
+
+.heroCardTiltAlt {
+  transform: rotate(-1.2deg) translateX(-14px);
+}
+
+@media (max-width: 980px) {
+  .heroInner {
+    grid-template-columns: 1fr;
+    padding-top: 56px;
+  }
+
+  .heroCardTilt,
+  .heroCardTiltAlt {
+    transform: none;
+  }
+}
+
+/* ---------- volumetric sun ---------- */
+
+.sun {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sunLean {
+  position: absolute;
+  inset: -6%;
+  will-change: transform;
+}
+
+.sunHaze {
+  position: absolute;
+  left: 50%;
+  top: -18%;
+  width: min(1720px, 185vw);
+  aspect-ratio: 1.7;
+  transform: translateX(-42%);
+  background: radial-gradient(
+    closest-side,
+    rgba(234, 179, 8, 0.17),
+    rgba(251, 211, 100, 0.09) 52%,
+    transparent 76%
+  );
+}
+
+.sunRays {
+  position: absolute;
+  left: 50%;
+  top: -62%;
+  width: min(1480px, 165vw);
+  aspect-ratio: 1;
+  transform: translateX(-38%);
+  opacity: 0.75;
+  background: conic-gradient(
+    from 8deg,
+    transparent 0deg,
+    rgba(251, 211, 100, 0.2) 12deg,
+    transparent 24deg,
+    transparent 58deg,
+    rgba(250, 204, 21, 0.13) 72deg,
+    transparent 88deg,
+    transparent 128deg,
+    rgba(251, 211, 100, 0.18) 142deg,
+    transparent 158deg,
+    transparent 196deg,
+    rgba(246, 207, 98, 0.12) 210deg,
+    transparent 226deg,
+    transparent 268deg,
+    rgba(251, 211, 100, 0.16) 282deg,
+    transparent 298deg,
+    transparent 336deg,
+    rgba(250, 204, 21, 0.1) 348deg,
+    transparent 360deg
+  );
+  -webkit-mask: radial-gradient(closest-side, #000 18%, transparent 66%);
+  mask: radial-gradient(closest-side, #000 18%, transparent 66%);
+  animation: ghRotate 120s linear infinite;
+}
+
+.sunCore {
+  position: absolute;
+  left: 50%;
+  top: -36%;
+  width: min(1160px, 135vw);
+  aspect-ratio: 1.3;
+  transform: translateX(-40%);
+  background: radial-gradient(
+    closest-side,
+    rgba(251, 211, 100, 0.72),
+    rgba(250, 204, 21, 0.38) 38%,
+    rgba(246, 207, 98, 0.16) 62%,
+    transparent 78%
+  );
+  animation: ghBreathe 9s ease-in-out infinite alternate;
+}
+
+.sunFloor {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 42%;
+  background: linear-gradient(180deg, transparent, var(--gh-ground) 88%);
+}
+
+.sunGrain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.045;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes ghRotate {
+  to {
+    transform: translateX(-38%) rotate(360deg);
+  }
+}
+
+@keyframes ghBreathe {
+  from {
+    opacity: 0.88;
+    transform: translateX(-40%) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(-40%) scale(1.035);
+  }
+}
+
+/* fully static under reduced motion */
+.sun[data-reduced='true'] .sunRays,
+.sun[data-reduced='true'] .sunCore {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sunRays,
+  .sunCore {
+    animation: none;
+  }
+}

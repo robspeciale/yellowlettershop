@@ -1,0 +1,374 @@
+/*
+ * TEMPORARY — dev-only concept route ("golden-hour"), not shipping UI.
+ * Product-surface styles: KPI stat cards, dense campaigns table,
+ * order-tracking timeline panel.
+ */
+
+/* ---------- stat cards ---------- */
+
+.statRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 44px;
+}
+
+.statCard {
+  padding: 20px 22px 16px;
+}
+
+.statLabel {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gh-muted);
+}
+
+.statValueRow {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.statValue {
+  font-family: var(--gh-font-display), system-ui, sans-serif;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--gh-ink);
+}
+
+.statDelta {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gh-gold-text);
+  background: rgba(251, 211, 100, 0.22);
+  border: 1px solid rgba(224, 180, 49, 0.35);
+}
+
+.statFoot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.statHint {
+  font-size: 12.5px;
+  color: var(--gh-muted);
+}
+
+.spark {
+  flex: none;
+  display: block;
+}
+
+@media (max-width: 980px) {
+  .statRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- product grid ---------- */
+
+.productGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 18px;
+  align-items: stretch;
+}
+
+@media (max-width: 980px) {
+  .productGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  padding: 22px 22px 18px;
+}
+
+.panelHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.panelTitle {
+  margin: 0;
+  font-family: var(--gh-font-display), system-ui, sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--gh-ink);
+}
+
+.panelAction {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gh-gold-text);
+  text-decoration: none;
+}
+
+.panelAction:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- dense campaigns table ---------- */
+
+.tableWrap {
+  overflow-x: auto;
+  margin-inline: -6px;
+}
+
+.table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.table th {
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--gh-muted);
+  border-bottom: 1px solid var(--gh-line);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--gh-line-soft);
+  color: var(--gh-ink-soft);
+  white-space: nowrap;
+}
+
+.table tbody tr {
+  transition: background-color 0.18s ease;
+}
+
+.table tbody tr:hover {
+  background: rgba(251, 211, 100, 0.09);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.cellName {
+  font-weight: 600;
+  color: var(--gh-ink);
+}
+
+.cellSub {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--gh-muted);
+}
+
+.cellNum {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cellStrong {
+  font-weight: 600;
+  color: var(--gh-ink);
+}
+
+/* status pills */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.pillDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.pillProduction {
+  composes: pill;
+  color: var(--gh-gold-text);
+  background: rgba(251, 211, 100, 0.22);
+  border: 1px solid rgba(224, 180, 49, 0.4);
+}
+
+.pillProof {
+  composes: pill;
+  color: var(--gh-ink);
+  background: transparent;
+  border: 1px solid var(--gh-gold-cta);
+}
+
+.pillMailed {
+  composes: pill;
+  color: #4d7c0f;
+  background: rgba(77, 124, 15, 0.1);
+  border: 1px solid rgba(77, 124, 15, 0.25);
+}
+
+.pillDelivered {
+  composes: pill;
+  color: var(--gh-ink-soft);
+  background: rgba(34, 29, 18, 0.06);
+  border: 1px solid transparent;
+}
+
+.pillDraft {
+  composes: pill;
+  color: var(--gh-muted);
+  background: transparent;
+  border: 1px dashed var(--gh-line);
+}
+
+/* ---------- tracking timeline ---------- */
+
+.orderMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  border-radius: var(--gh-radius-md);
+  background: rgba(251, 211, 100, 0.13);
+  border: 1px solid rgba(224, 180, 49, 0.3);
+}
+
+.orderId {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  color: var(--gh-gold-text);
+}
+
+.orderName {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gh-ink);
+}
+
+.orderQty {
+  font-family: var(--gh-font-display), system-ui, sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--gh-ink);
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 4px;
+  flex: 1;
+}
+
+.step {
+  position: relative;
+  padding: 0 0 22px 26px;
+}
+
+.step::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 14px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--gh-line-soft);
+}
+
+.stepDone::before {
+  background: linear-gradient(180deg, var(--gh-gold-cta), var(--gh-gold-logo));
+}
+
+.step:last-child {
+  padding-bottom: 4px;
+}
+
+.step:last-child::before {
+  display: none;
+}
+
+.stepDot {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--gh-surface-solid);
+  border: 2px solid var(--gh-line);
+}
+
+.stepDone .stepDot {
+  background: radial-gradient(circle at 35% 30%, #fde9a8, var(--gh-gold-cta));
+  border-color: var(--gh-gold-cta);
+}
+
+.stepCurrent .stepDot {
+  border-color: var(--gh-gold-cta);
+  box-shadow: 0 0 0 4px rgba(251, 211, 100, 0.35);
+}
+
+.stepLabel {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gh-ink);
+}
+
+.stepPending .stepLabel {
+  color: var(--gh-muted);
+  font-weight: 500;
+}
+
+.stepDate {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--gh-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepNote {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--gh-muted);
+}
