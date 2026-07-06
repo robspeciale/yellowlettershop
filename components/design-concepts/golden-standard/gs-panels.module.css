@@ -1,0 +1,272 @@
+/*
+ * TEMPORARY — dev-only concept route ("golden-standard"), not shipping UI.
+ * Tab-panel content: dense campaigns table (interactive rows with a
+ * growing gold rule + chevron), orders list with gold progress bars, and
+ * the USPS tracking timeline whose gold line draws on scroll-into-view.
+ */
+
+/* ---------- dense campaigns table ---------- */
+
+.tableWrap {
+  overflow-x: auto;
+  margin-inline: -6px;
+}
+
+.table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.table th {
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--gs-muted);
+  border-bottom: 1px solid var(--gs-line);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 11px 10px;
+  border-bottom: 1px solid var(--gs-line-soft);
+  color: var(--gs-ink-soft);
+  white-space: nowrap;
+}
+
+.row {
+  cursor: pointer;
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* hover: warm wash + a gold rule growing in from the left edge */
+.row:hover {
+  background: rgba(251, 211, 100, 0.1);
+  box-shadow: inset 3px 0 0 var(--gs-gold-cta);
+}
+
+.row:hover .cellName {
+  transform: translateX(3px);
+  color: var(--gs-gold-text);
+}
+
+.row:hover .rowChevron {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.row:active {
+  background: rgba(251, 211, 100, 0.2);
+}
+
+.row:focus-visible {
+  outline: none;
+  background: rgba(251, 211, 100, 0.12);
+  box-shadow: inset 3px 0 0 var(--gs-gold-cta),
+    inset 0 0 0 2px rgba(224, 180, 49, 0.5);
+}
+
+.row:last-child td {
+  border-bottom: none;
+}
+
+.cellName {
+  display: inline-block;
+  font-weight: 600;
+  color: var(--gs-ink);
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.cellSub {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
+  color: var(--gs-muted);
+}
+
+.cellNum {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cellStrong {
+  font-weight: 600;
+  color: var(--gs-ink);
+}
+
+.rowChevron {
+  display: inline-block;
+  margin-left: 8px;
+  color: var(--gs-gold-text);
+  opacity: 0;
+  transform: translateX(-5px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+/* status pills */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pillDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.pillProduction {
+  composes: pill;
+  color: var(--gs-gold-text);
+  background: rgba(251, 211, 100, 0.22);
+  border: 1px solid rgba(224, 180, 49, 0.4);
+}
+
+.pillProof {
+  composes: pill;
+  color: var(--gs-ink);
+  border: 1px solid var(--gs-gold-cta);
+}
+
+.pillMailed {
+  composes: pill;
+  color: #4d7c0f;
+  background: rgba(77, 124, 15, 0.1);
+  border: 1px solid rgba(77, 124, 15, 0.25);
+}
+
+.pillDelivered {
+  composes: pill;
+  color: var(--gs-ink-soft);
+  background: rgba(33, 28, 17, 0.06);
+  border: 1px solid transparent;
+}
+
+.pillDraft {
+  composes: pill;
+  color: var(--gs-muted);
+  border: 1px dashed var(--gs-line);
+}
+
+/* ---------- orders list ---------- */
+
+.orderList {
+  display: grid;
+  gap: 10px;
+}
+
+.orderRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) auto auto;
+  gap: 8px 18px;
+  align-items: center;
+  padding: 13px 16px;
+  border-radius: var(--gs-radius-md);
+  border: 1px solid var(--gs-line-soft);
+  background: rgba(255, 255, 255, 0.55);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.2s ease, background-color 0.2s ease,
+    transform 0.18s ease, box-shadow 0.2s ease;
+}
+
+.orderRow:hover {
+  border-color: rgba(224, 180, 49, 0.55);
+  background: rgba(255, 253, 246, 0.9);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px -14px rgba(138, 101, 8, 0.45);
+}
+
+.orderRow:active {
+  transform: translateY(0) scale(0.995);
+  box-shadow: inset 0 2px 6px rgba(138, 101, 8, 0.12);
+}
+
+.orderRow:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(224, 180, 49, 0.42);
+}
+
+.orderId {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--gs-gold-text);
+}
+
+.orderName {
+  display: block;
+  margin-top: 1px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--gs-ink);
+}
+
+.orderAmount {
+  display: block;
+  font-family: var(--gs-font-display), system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.orderEta {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
+  color: var(--gs-muted);
+  text-align: right;
+}
+
+.orderProgress {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(33, 28, 17, 0.07);
+  overflow: hidden;
+}
+
+.orderProgressFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--gs-gold-cta), var(--gs-gold-logo));
+  transform: translateX(-100%);
+  transition: transform 1s cubic-bezier(0.22, 0.68, 0.36, 1) 0.2s;
+}
+
+[data-seen='true'] .orderProgressFill {
+  transform: translateX(calc(var(--gs-progress, 0%) - 100%));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .cellName,
+  .rowChevron,
+  .orderRow,
+  .orderProgressFill {
+    transition: none;
+  }
+
+  .orderRow:hover,
+  .orderRow:active {
+    transform: none;
+  }
+
+  .orderProgressFill {
+    transform: translateX(calc(var(--gs-progress, 0%) - 100%));
+  }
+}

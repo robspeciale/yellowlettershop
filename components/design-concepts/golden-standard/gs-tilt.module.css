@@ -1,0 +1,284 @@
+/*
+ * TEMPORARY — dev-only concept route ("golden-standard"), not shipping UI.
+ * SIGNATURE MOMENT styles: 3D perspective tilt cards with a moving
+ * specular sheen, parallax depth layers, and a gilded 1px border that is
+ * ALWAYS faintly lit (structural gold) and brightens on the cursor side.
+ * Transform/opacity only; fully static-but-still-gilded under
+ * prefers-reduced-motion.
+ */
+
+.frame {
+  perspective: 1100px;
+}
+
+/*
+ * NOTE: no backdrop-filter here on purpose — filter/backdrop-filter are
+ * grouping properties that force transform-style to flat, which would
+ * kill the translateZ parallax layers. Glass comes from translucency +
+ * the inner top highlight instead.
+ */
+.card {
+  position: relative;
+  height: 100%;
+  transform-style: preserve-3d;
+  background: rgba(255, 255, 255, 0.82);
+  border-radius: var(--gs-radius-lg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), var(--gs-shadow-card);
+  transition: box-shadow 0.35s ease;
+}
+
+.card:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), var(--gs-shadow-float);
+}
+
+/* standing gilded border — visible at rest, no pointer required */
+.ringStatic,
+.ringActive {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.ringStatic {
+  background: linear-gradient(
+    135deg,
+    rgba(224, 180, 49, 0.65),
+    rgba(251, 211, 100, 0.28) 40%,
+    rgba(224, 180, 49, 0.18) 60%,
+    rgba(224, 180, 49, 0.5)
+  );
+}
+
+/* cursor-side brightening of the same 1px ring */
+.ringActive {
+  opacity: 0;
+  background: radial-gradient(
+    280px circle at var(--gs-mx, 50%) var(--gs-my, -80px),
+    #fde28a,
+    rgba(224, 180, 49, 0.85) 35%,
+    rgba(251, 211, 100, 0.2) 60%,
+    transparent 78%
+  );
+  transition: opacity 0.4s ease;
+}
+
+/* moving specular sheen — a pool of light chasing the pointer */
+.sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    340px circle at var(--gs-mx, 50%) var(--gs-my, -80px),
+    rgba(255, 244, 204, 0.5),
+    rgba(251, 211, 100, 0.14) 45%,
+    transparent 70%
+  );
+  transition: opacity 0.4s ease;
+}
+
+.card:hover .ringActive,
+.card:hover .sheen {
+  opacity: 1;
+}
+
+/* parallax depth layers — real translateZ, lifted by the card's rotation */
+.layerMid {
+  transform: translateZ(26px);
+}
+
+.layerTop {
+  transform: translateZ(52px);
+}
+
+.layerMid,
+.layerTop {
+  will-change: transform;
+}
+
+/* ---------- hero showcase card content (parallax layers) ---------- */
+
+.showcaseBody {
+  position: relative;
+  padding: 18px 18px 16px;
+}
+
+.showcaseMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.showcaseId {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--gs-gold-text);
+}
+
+.showcaseName {
+  display: block;
+  margin-top: 1px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gs-ink);
+}
+
+.showcaseQty {
+  font-family: var(--gs-font-display), system-ui, sans-serif;
+  font-size: 19px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--gs-ink);
+}
+
+/* mid-depth: the yellow-letter piece itself */
+.letter {
+  position: relative;
+  margin-top: 14px;
+  padding: 16px 16px 12px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fff8dd, #fdeeb8);
+  border: 1px solid rgba(224, 180, 49, 0.5);
+  box-shadow: 0 10px 24px -12px rgba(138, 101, 8, 0.5);
+}
+
+.letterStamp {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 30px;
+  border-radius: 3px;
+  background: linear-gradient(160deg, var(--gs-gold-logo), var(--gs-gold-cta));
+  box-shadow: 0 0 0 3px #fff8dd, 0 0 0 4px rgba(224, 180, 49, 0.5);
+}
+
+.letterLine {
+  display: block;
+  height: 6px;
+  margin: 8px 0;
+  border-radius: 4px;
+  background: rgba(138, 101, 8, 0.28);
+}
+
+.letterLineShort {
+  composes: letterLine;
+  width: 62%;
+}
+
+.letterSig {
+  display: block;
+  margin-top: 10px;
+  font-family: var(--gs-font-display), system-ui, sans-serif;
+  font-size: 15px;
+  font-style: italic;
+  font-weight: 500;
+  color: var(--gs-gold-text);
+}
+
+/* top-depth: floating status chips over the letter */
+.floatChip {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(224, 180, 49, 0.55);
+  box-shadow: 0 10px 22px -10px rgba(138, 101, 8, 0.55);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gs-ink);
+  white-space: nowrap;
+}
+
+.floatChipA {
+  composes: floatChip;
+  top: 92px;
+  left: -14px;
+}
+
+.floatChipB {
+  composes: floatChip;
+  right: -10px;
+  bottom: 24px;
+}
+
+.floatDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #fde9a8, var(--gs-gold-cta));
+  box-shadow: 0 0 6px rgba(250, 204, 21, 0.8);
+}
+
+/* alt card: mini tracking readout */
+.altBody {
+  padding: 16px 18px 14px;
+}
+
+.altRoute {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gs-ink-soft);
+}
+
+.altBar {
+  position: relative;
+  height: 5px;
+  margin-top: 12px;
+  border-radius: 4px;
+  background: rgba(33, 28, 17, 0.08);
+  overflow: hidden;
+}
+
+.altBarFill {
+  position: absolute;
+  inset: 0 38% 0 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--gs-gold-cta), var(--gs-gold-logo));
+}
+
+.altHint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--gs-muted);
+}
+
+/* reduced motion: flat, static, still gilded */
+.card[data-reduced='true'] .layerMid,
+.card[data-reduced='true'] .layerTop {
+  transform: none;
+}
+
+.card[data-reduced='true'] .ringActive,
+.card[data-reduced='true'] .sheen {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layerMid,
+  .layerTop {
+    transform: none;
+  }
+
+  .card,
+  .ringActive,
+  .sheen {
+    transition: none;
+  }
+}
