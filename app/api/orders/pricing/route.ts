@@ -5,6 +5,7 @@ import { createClient } from '@/utils/supabase/service'
 import { calculatePricing, MailingOptions } from '@/lib/orders/pricing'
 import { loadPricingConfig } from '@/lib/orders/pricing-config'
 import { toPricingBreakdown } from '@/lib/orders/pricing-breakdown'
+import { extractRecordCount } from '@/lib/orders/order-insert'
 
 const MailingOptionsSchema = z.object({
   serviceLevel: z.enum(['full_service', 'ship_processed', 'print_only']),
@@ -58,15 +59,9 @@ export const POST = withAuth(async (req: NextRequest, { userId: _userId }: Authe
 
     const mailingOptions = parsed.data as MailingOptions
 
-    // Pieces to bill = deliverable records (post-validation). Uploaded lists
-    // carry the count there, not on listData.totalRecords/manualRecords.
-    const validatedCount =
-      orderState.accuzipValidation?.deliverableRecords ??
-      orderState.addressValidation?.deliverableRecords
-    const listData = orderState.dataAndMapping?.listData ?? orderState.listData
-    const recordCount = validatedCount
-      ?? listData?.totalRecords
-      ?? (listData?.manualRecords?.length ?? 0)
+    // Pieces to bill = deliverable records. Use the SAME resolver the payment
+    // intent and order submit use, so the price shown is the price charged.
+    const recordCount = extractRecordCount(orderState as Record<string, unknown>)
 
     if (recordCount < 1) {
       return NextResponse.json({ error: 'Record count must be at least 1' }, { status: 400 })

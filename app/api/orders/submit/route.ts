@@ -6,6 +6,7 @@ import { generateProofForOrder, getUserEmail } from '@/lib/orders/generate-proof
 import { buildOrderInsert, extractRecordCount } from '@/lib/orders/order-insert'
 import { loadPricingConfig } from '@/lib/orders/pricing-config'
 import { amountsMatchCents, computeServerOrderTotal } from '@/lib/orders/server-total'
+import { attachOrderIdToPaymentIntent, serverPricingRecord } from '@/lib/orders/payment-intent-metadata'
 import { trySendEmail } from '@/lib/email'
 import { orderConfirmationEmail } from '@/lib/email/templates'
 import Stripe from 'stripe'
@@ -75,6 +76,8 @@ export const POST = withAuth(async (req: NextRequest, { userId }: AuthenticatedR
     insert.total_cost = serverTotal
     insert.cost_per_piece =
       priced.recordCount > 0 ? Number((serverTotal / priced.recordCount).toFixed(4)) : null
+    // Audit trail: the exact pricing inputs the server charged for.
+    insert.metadata = { ...insert.metadata, server_pricing: serverPricingRecord(userId, priced) }
 
     const { data: order, error: orderError } = await supabase
       .from('orders')
@@ -96,6 +99,11 @@ export const POST = withAuth(async (req: NextRequest, { userId }: AuthenticatedR
         appUrl: process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
       })
     )
+
+    const linked = await attachOrderIdToPaymentIntent(stripe, paymentIntentId, order.id)
+    if (!linked.ok) {
+      console.error(`Could not tag PaymentIntent with order ${order.id}: ${linked.error}`)
+    }
 
     const proof = await generateProofForOrder(order.id, userId)
     if (!proof.ok) {

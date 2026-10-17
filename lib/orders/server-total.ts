@@ -4,6 +4,16 @@ import { extractRecordCount } from './order-insert'
 type Loose = Record<string, unknown>
 
 const SERVICE_LEVELS = new Set(['full_service', 'ship_processed', 'print_only'])
+const FORMATS = new Set(['postcard_4x6', 'postcard_5x7', 'letter_8_5x11', 'letter_folded'])
+const PAPER_STOCKS = new Set(['standard_14pt', 'premium_16pt', 'luxury_18pt'])
+const FINISHES = new Set(['matte', 'gloss', 'uv_coating'])
+const POSTAGE_TYPES = new Set(['first_class_forever', 'first_class_discounted', 'standard'])
+
+/** Only accept a known enum value (or absent). Anything else fails pricing. */
+function pick<T extends string>(value: unknown, allowed: Set<string>): T | undefined | false {
+  if (value === undefined || value === null || value === '') return undefined
+  return typeof value === 'string' && allowed.has(value) ? (value as T) : false
+}
 
 export interface ServerTotalOk {
   ok: true
@@ -26,12 +36,19 @@ export function mailingOptionsFromOrderState(orderState: Loose): MailingOptions 
     | undefined
   if (!mailing || typeof mailing.serviceLevel !== 'string') return null
   if (!SERVICE_LEVELS.has(mailing.serviceLevel)) return null
+  const mailPieceFormat = pick<NonNullable<MailingOptions['mailPieceFormat']>>(mailing.mailPieceFormat, FORMATS)
+  const paperStock = pick<NonNullable<MailingOptions['paperStock']>>(mailing.paperStock, PAPER_STOCKS)
+  const finish = pick<NonNullable<MailingOptions['finish']>>(mailing.finish, FINISHES)
+  const postageType = pick<NonNullable<MailingOptions['postageType']>>(mailing.postageType, POSTAGE_TYPES)
+  if (mailPieceFormat === false || paperStock === false || finish === false || postageType === false) {
+    return null
+  }
   return {
     serviceLevel: mailing.serviceLevel as MailingOptions['serviceLevel'],
-    mailPieceFormat: mailing.mailPieceFormat as MailingOptions['mailPieceFormat'],
-    paperStock: mailing.paperStock as MailingOptions['paperStock'],
-    finish: mailing.finish as MailingOptions['finish'],
-    postageType: mailing.postageType as MailingOptions['postageType'],
+    mailPieceFormat,
+    paperStock,
+    finish,
+    postageType,
     includePostage: typeof mailing.includePostage === 'boolean' ? mailing.includePostage : undefined,
   }
 }

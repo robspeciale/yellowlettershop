@@ -1,6 +1,6 @@
-import { extractAssetImageId, isOwnedStoragePath, ownedPathFromAssetId } from '@/lib/assets/image-access'
+import { canReadAssetRow, extractAssetImageId, isOwnedStoragePath, ownedPathFromAssetId } from '@/lib/assets/image-access'
 import { filePathFromStorageAssetId } from '@/lib/assets/storage-fallback'
-import { isSafeOutboundUrl } from '@/lib/security/safe-fetch-url'
+import { safeServerFetch } from '@/lib/security/safe-server-fetch'
 import { createServiceClient } from '@/utils/supabase/service'
 
 export type ImageBytes = { bytes: Uint8Array; kind: 'png' | 'jpg' }
@@ -13,17 +13,16 @@ function asImageBytes(buf: Uint8Array): ImageBytes {
 async function downloadOwnedAsset(userId: string, assetId: string): Promise<ImageBytes | null> {
   const supabase = createServiceClient()
   const storagePath = filePathFromStorageAssetId(assetId)
-  let filePath = storagePath && isOwnedStoragePath(userId, storagePath) ? storagePath : null
+  let filePath: string | null = storagePath && isOwnedStoragePath(userId, storagePath) ? storagePath : null
   if (!filePath) {
     if (!ownedPathFromAssetId(userId, assetId) || storagePath) return null
     const { data: asset } = await supabase
       .from('user_assets')
-      .select('file_path, file_type, user_id, uploaded_by')
+      .select('file_path, file_type, user_id, uploaded_by, is_public')
       .eq('id', assetId)
       .single()
-    const ownerId = asset?.user_id || asset?.uploaded_by
-    if (!asset?.file_path || ownerId !== userId) return null
-    filePath = asset.file_path
+    if (!asset?.file_path || !canReadAssetRow(userId, asset)) return null
+    filePath = asset.file_path as string
   }
   const { data, error } = await supabase.storage.from('assets').download(filePath)
   if (error || !data) return null
@@ -45,9 +44,10 @@ export async function fetchImageBytes(
     if (assetId && ownerUserId) {
       return downloadOwnedAsset(ownerUserId, assetId)
     }
-    if (!isSafeOutboundUrl(src)) return null
-    const res = await fetch(src)
-    if (!res.ok) return null
+    // DNS-checked, no redirects: a public URL that 30x's (or resolves) to a
+    // private/metadata address is refused.
+    const res = await safeServerFetch(src)
+    if (!res || !res.ok) return null
     return asImageBytes(new Uint8Array(await res.arrayBuffer()))
   } catch {
     return null

@@ -247,7 +247,9 @@ async function sendWebhook(
     const response = await fetch(webhook.url, {
       method: 'POST',
       headers,
-      body: payload
+      body: payload,
+      // Never follow a redirect to an internal address (SSRF via 30x).
+      redirect: 'manual'
     })
     status = response.status
     body = await response.text().catch(() => '')

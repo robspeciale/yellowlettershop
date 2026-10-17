@@ -1,3 +1,17 @@
+// Supabase origin (http://127.0.0.1:54321 in local dev) must be allowed
+// explicitly: the https: source alone blocks the browser client, storage
+// images and the proof iframe whenever Supabase is not on https.
+function supabaseOrigins() {
+  try {
+    const u = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '')
+    const ws = `${u.protocol === 'https:' ? 'wss:' : 'ws:'}//${u.host}`
+    return { http: u.origin, ws }
+  } catch {
+    return { http: '', ws: '' }
+  }
+}
+const sb = supabaseOrigins()
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   async headers() {
@@ -15,10 +29,11 @@ const nextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:",
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob: https:",
+              `img-src 'self' data: blob: https: ${sb.http}`.trim(),
               "font-src 'self' data:",
-              "connect-src 'self' https: wss:",
-              "frame-src https:",
+              `connect-src 'self' https: wss: ${sb.http} ${sb.ws}`.trim(),
+              `frame-src https: ${sb.http}`.trim(),
+              "worker-src 'self' blob:",
               "object-src 'none'",
               "base-uri 'self'",
               "form-action 'self'",

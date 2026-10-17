@@ -20,3 +20,22 @@ describe('isSafeOutboundUrl', () => {
     assert.equal(isSafeOutboundUrl('file:///etc/passwd'), false)
   })
 })
+
+describe('isSafeOutboundUrl (review hardening)', () => {
+  it('blocks IPv4-mapped IPv6, unspecified and CGNAT addresses', () => {
+    assert.equal(isSafeOutboundUrl('http://[::ffff:127.0.0.1]/'), false)
+    assert.equal(isSafeOutboundUrl('http://[::ffff:169.254.169.254]/latest'), false)
+    assert.equal(isSafeOutboundUrl('http://[::]/'), false)
+    assert.equal(isSafeOutboundUrl('http://100.64.1.1/'), false)
+  })
+
+  it('blocks decimal / hex IPv4 spellings of loopback', () => {
+    assert.equal(isSafeOutboundUrl('http://2130706433/'), false)
+    assert.equal(isSafeOutboundUrl('http://0x7f.1/'), false)
+  })
+
+  it('still allows public IPv6 and public hosts', () => {
+    assert.equal(isSafeOutboundUrl('http://[2606:4700::1111]/x.png'), true)
+    assert.equal(isSafeOutboundUrl('https://cdn.example.com/t.jpg'), true)
+  })
+})

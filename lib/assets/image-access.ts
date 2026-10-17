@@ -27,3 +27,22 @@ export function extractAssetImageId(src: string): string | null {
     return null
   }
 }
+
+export interface AssetAccessRow {
+  file_path?: string | null
+  file_type?: string | null
+  user_id?: string | null
+  uploaded_by?: string | null
+  is_public?: boolean | null
+}
+
+/**
+ * Same rule as /api/assets listing and /api/assets/[id]/signed-url: the owner,
+ * or anyone signed in when the asset is marked public (stock/library images a
+ * customer can place in a design). Private assets of other users stay hidden.
+ */
+export function canReadAssetRow(userId: string, row: AssetAccessRow | null | undefined): boolean {
+  if (!userId || !row?.file_path) return false
+  const ownerId = row.user_id || row.uploaded_by
+  return ownerId === userId || row.is_public === true
+}

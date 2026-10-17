@@ -19,6 +19,7 @@ function isBlockedIpv4(host: string): boolean {
   const ranges: Array<[number, number]> = [
     [ipv4ToInt('0.0.0.0')!, ipv4ToInt('0.255.255.255')!],
     [ipv4ToInt('10.0.0.0')!, ipv4ToInt('10.255.255.255')!],
+    [ipv4ToInt('100.64.0.0')!, ipv4ToInt('100.127.255.255')!],
     [ipv4ToInt('127.0.0.0')!, ipv4ToInt('127.255.255.255')!],
     [ipv4ToInt('169.254.0.0')!, ipv4ToInt('169.254.255.255')!],
     [ipv4ToInt('172.16.0.0')!, ipv4ToInt('172.31.255.255')!],
@@ -27,9 +28,36 @@ function isBlockedIpv4(host: string): boolean {
   return ranges.some(([start, end]) => ip >= start && ip <= end)
 }
 
+/** IPv4-mapped/compatible IPv6 (::ffff:7f00:1, ::ffff:127.0.0.1) → dotted IPv4. */
+function embeddedIpv4(h: string): string | null {
+  const m = h.match(/^(?:0{0,4}:){0,5}(?:0{0,4}:)?(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/)
+  if (m && h.includes(':')) return m[1]
+  const hex = h.match(/^(?:0{0,4}:){0,5}:?ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
+  if (!hex) return null
+  const hi = parseInt(hex[1], 16)
+  const lo = parseInt(hex[2], 16)
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`
+}
+
 function isBlockedIpv6(host: string): boolean {
   const h = host.toLowerCase()
-  return h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')
+  if (!h.includes(':')) return false
+  const v4 = embeddedIpv4(h)
+  if (v4) return isBlockedIpv4(v4)
+  return (
+    h === '::' ||
+    h === '::1' ||
+    /^fe[89ab]/.test(h) ||
+    h.startsWith('fc') ||
+    h.startsWith('fd') ||
+    h.startsWith('ff')
+  )
+}
+
+/** For DNS answers: true when a resolved address is private/loopback/metadata. */
+export function isBlockedIpAddress(address: string): boolean {
+  const h = address.replace(/^\[|\]$/g, '').toLowerCase()
+  return isBlockedIpv4(h) || isBlockedIpv6(h)
 }
 
 /** True when `raw` is a public http(s) URL safe to fetch from the server. */

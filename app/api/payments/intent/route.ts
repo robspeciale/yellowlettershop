@@ -4,27 +4,35 @@ import { withAuth } from '@/lib/auth/middleware'
 import { createClient } from '@/utils/supabase/service'
 import { loadPricingConfig } from '@/lib/orders/pricing-config'
 import { computeServerOrderTotal } from '@/lib/orders/server-total'
-import { rateLimitResponse } from '@/lib/rate-limit/request-guard'
+import { buildPaymentIntentMetadata, describePaymentIntent } from '@/lib/orders/payment-intent-metadata'
+import { rateLimitIdentifier, rateLimitResponse } from '@/lib/rate-limit/request-guard'
 import Stripe from 'stripe'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: '2025-08-27.basil'
 })
 
+const ValidationCountSchema = z.object({ deliverableRecords: z.number() }).passthrough()
+const MailingOptionsSchema = z.object({
+  serviceLevel: z.string(),
+  mailPieceFormat: z.string().optional(),
+  paperStock: z.string().optional(),
+  finish: z.string().optional(),
+  postageType: z.string().optional(),
+  includePostage: z.boolean().optional()
+}).passthrough()
+
+// Passthrough so the same order-state fields /api/orders/pricing and
+// /api/orders/submit read (addressValidation, campaignSettings, listData)
+// reach computeServerOrderTotal; otherwise the intent and submit could price
+// different record counts and the authorization would fail at submit (402).
 const PaymentIntentSchema = z.object({
   orderState: z.object({
-    accuzipValidation: z.object({
-      deliverableRecords: z.number()
-    }).optional(),
-    mailingOptions: z.object({
-      serviceLevel: z.string(),
-      mailPieceFormat: z.string().optional(),
-      paperStock: z.string().optional(),
-      finish: z.string().optional(),
-      postageType: z.string().optional(),
-      includePostage: z.boolean().optional()
-    }).optional()
-  }),
+    accuzipValidation: ValidationCountSchema.optional(),
+    addressValidation: ValidationCountSchema.optional(),
+    mailingOptions: MailingOptionsSchema.optional(),
+    campaignSettings: z.object({ mailingOptions: MailingOptionsSchema.optional() }).passthrough().optional(),
+  }).passthrough(),
   // Accepted for backwards compatibility with the wizard, then ignored.
   // The charged amount is always recomputed server-side.
   amount: z.number().optional()
@@ -32,7 +40,12 @@ const PaymentIntentSchema = z.object({
 
 export const POST = withAuth(async (req: NextRequest, { userId }) => {
   try {
-    const limited = await rateLimitResponse('payments-intent', req, 20, 60)
+    // Per customer, and fail OPEN if the counter store hiccups: a DB blip must
+    // not block a real checkout (the route is authed and amount is server-set).
+    const limited = await rateLimitResponse('payments-intent', req, 20, 60, {
+      identifier: rateLimitIdentifier(req, userId),
+      failureMode: 'open',
+    })
     if (limited) return limited
 
     const body = await req.json()
@@ -81,13 +94,9 @@ export const POST = withAuth(async (req: NextRequest, { userId }) => {
       customer: customerId,
       capture_method: 'manual', // This is key for authorization-only
       payment_method_types: ['card'],
-      metadata: {
-        user_id: userId,
-        order_type: 'direct_mail',
-        service_level: orderState.mailingOptions?.serviceLevel || 'unknown',
-        record_count: priced.recordCount.toString()
-      },
-      description: `Direct Mail Order - ${orderState.mailingOptions?.serviceLevel?.replace('_', ' ')} service`
+      // Server-verified pricing inputs only (no email, no browser free text).
+      metadata: buildPaymentIntentMetadata(userId, priced),
+      description: describePaymentIntent(priced)
     })
     
     // Inline-payment model: the PaymentIntent's authoritative state lives in

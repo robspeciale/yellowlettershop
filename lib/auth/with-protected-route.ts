@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { withAuth, type AuthenticatedRequest } from '@/lib/auth/middleware'
-import { rateLimitResponse } from '@/lib/rate-limit/request-guard'
+import { rateLimitIdentifier, rateLimitResponse } from '@/lib/rate-limit/request-guard'
 
 export interface ProtectedRouteOptions {
   rateLimit?: { scope: string; max: number; windowSeconds: number }
@@ -20,7 +20,8 @@ export function withProtectedRoute<TRoute = unknown>(
         options.rateLimit.scope,
         request,
         options.rateLimit.max,
-        options.rateLimit.windowSeconds
+        options.rateLimit.windowSeconds,
+        { identifier: rateLimitIdentifier(request, context.userId) }
       )
       if (limited) return limited
     }
