@@ -10,6 +10,24 @@ Global instructions apply. This file adds repository facts and repository-specif
 - Verify status-document claims against current code before relying on them.
 - Treat other `dev-docs/` planning files as historical unless current code confirms them.
 
+## Development priorities and handoff
+
+- At the start of each YLS session, read [the master roadmap](ylsbrain/knowledge/roadmap.md) and [the active checklist](TASKS.md).
+- Use the roadmap as the primary authority for YLS priorities, dependencies, product scope and completion checks.
+- Follow the user's current request first. Verify actual behavior against current code, tests, configuration and workflows.
+- For development work, identify the roadmap ID, expected result, prerequisites, risks and checks before editing.
+- For a general continuation, resume the current approved task. If it is complete, use the roadmap's next eligible priority.
+- Keep one active work package in `TASKS.md`. Include its roadmap ID, status, checks, blockers, recovery and next action.
+- Preserve unfinished work from other sessions. Reconcile a stale checklist against the roadmap and working files before replacing it.
+- During authorized implementation, update the checklist as checks pass. Record outcomes in [development history](docs/development-history.md).
+- Include date, roadmap ID, revision, environment, evidence, failures and remaining risks. Keep customer data and secrets out.
+- On a material change to scope, priority, decisions or verification status, update the corresponding roadmap entry and revision.
+- Preserve stable IDs and prior evidence. Distinguish local verification, supplier acceptance and production release.
+- When work closes, link the evidence and identify the next task. Keep unresolved items open or explicitly deferred with a reason.
+- Keep `dev-docs/roadmap.md`, `dev-docs/todo.md` and old review notes as references. Do not maintain competing active roadmaps.
+- For questions, reviews, plans and read-only requests, report discrepancies without editing documents unless the user requests edits.
+- No checklist or roadmap entry grants approval for implementation, external actions, paid tests, Git actions or deployment.
+
 ## Skill Selection
 
 - Prefer project skills when global skills conflict with this repository's implementation.
@@ -62,12 +80,15 @@ Global instructions apply. This file adds repository facts and repository-specif
 - Use `npx eslint <changed-paths>` for normal changed-file linting.
 - Run `npx supabase start` for the local Supabase stack.
 
-Local Supabase uses these configured ports:
+`supabase/config.toml` declares the following local ports.
 
 - API: `62440`
 - Database: `62441`
 - Studio: `62444`
 - Inbucket: `62445`
+
+The December 14 local YLS checks used an existing Docker stack on API `42440` and database `42441`.
+Verify the running project and its port mapping before connecting or applying local migrations.
 
 ## Tests and Completion Checks
 
@@ -78,6 +99,7 @@ Local Supabase uses these configured ports:
 - Do not assume that Jest or an E2E runner is active.
 - CI runs only `npm test` on Windows and Ubuntu with Node 18.
 - CI does not run type-checking, linting, building, or SQL assertions.
+- The local PDF.js repair uses `pdfjs-dist` 6.5.438. Its lockfile entry requires Node 22.13 or later. Node 18 CI does not cover this runtime requirement.
 
 For application changes:
 
@@ -189,7 +211,7 @@ Do not use archived files as current implementation evidence.
 
 ### 3. Long unattended runs: checklist + 3 auto-continues max
 - Before a long run, write the plan as a checklist in `TASKS.md` (or the task's own checklist file), with one line per step and a clear pass/fail check (tests pass, build succeeds, page loads).
-- Before stopping, read the checklist. If items are still open, keep going.
+- Before stopping, review the active checklist. Continue authorized work that can proceed safely. Record any blocker or missing approval.
 - Auto-continue **at most 3 times**. After the 3rd, stop and report: what's done, what's left, and what's blocking.
 - Never mark an item done unless its check actually passed.
 
