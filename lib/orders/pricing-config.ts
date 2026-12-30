@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
+import { letterPrice } from './letter-price'
 import type { PricingConfig } from './pricing'
 import type { PrintProduct } from './production-check'
 
@@ -14,7 +15,8 @@ type PricingRow = {
 }
 
 export type ActivePricing = {
-  forProduct(product: PrintProduct | undefined): PricingConfig | null
+  // The order quantity selects the published price for a letter.
+  forProduct(product: PrintProduct | undefined, quantity: number): PricingConfig | null
 }
 
 const tiersSchema = z.array(z.object({
@@ -64,8 +66,24 @@ export async function loadPricingConfig(supabase: SupabaseClient): Promise<Activ
     z.object({ perPiece: z.literal(0).optional() }).safeParse(shipping.metadata ?? {}).success
 
   return {
-    forProduct(product) {
+    forProduct(product, quantity) {
       if (!product || !volumeDiscounts || !included) return null
+      if (product.format === 'letter_8_5x11') {
+        // A letter has one published price that includes postage and any volume
+        // saving. Show the postage part, and call the rest printing, so the two
+        // always add up to the published price. Add no further discount.
+        const total = letterPrice(quantity, product.postage)
+        const postage = unit('postage', product.postage, 1)
+        if (total == null || postage == null || postage >= total) return null
+        return {
+          printing: { [product.format]: total - postage },
+          paperStock: { [product.stock]: 0 },
+          finish: { [product.finish]: 0 },
+          postage: { [product.postage]: postage },
+          shipping: { full_service: { base: 0, perPiece: 0 } },
+          volumeDiscounts: [],
+        }
+      }
       const print = unit('mail_piece', product.format, 1)
       const stock = unit('paper_stock', product.stock, 0)
       const finish = unit('finish', product.finish, 0)

@@ -77,7 +77,7 @@ export function evaluateTrustedCheckout(
     delete options.postageType
   }
   const product = approvedProduct(options, counted.recordCount)
-  const rates = config.forProduct(product)
+  const rates = config.forProduct(product, counted.recordCount)
   if (!rates) return fail('This printing combination is unavailable. Keep your draft.', 409)
   let price
   try {

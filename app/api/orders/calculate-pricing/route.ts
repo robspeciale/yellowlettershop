@@ -27,7 +27,7 @@ export const POST = withAuth(async (req: NextRequest) => {
     const product = approvedProduct(mailingOptions, recordCount)
     if (!product || ('orientation' in request && product.orientation !== request.orientation)) return unavailable()
     const db = createClient()
-    const config = (await loadPricingConfig(db)).forProduct(product)
+    const config = (await loadPricingConfig(db)).forProduct(product, recordCount)
     if (!config || !await approvedPrinter(db, product)) return unavailable()
     const result = calculatePricing(mailingOptions, recordCount, config)
     return NextResponse.json('requestId' in request

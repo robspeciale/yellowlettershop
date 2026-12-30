@@ -11,7 +11,7 @@ export const GET = withAuth(async () => {
       const db = createClient()
       const rates = await loadPricingConfig(db)
       for (const candidate of approvedProducts) {
-        if (!isCatalogChoice(candidate) || !rates.forProduct(candidate) || !await approvedPrinter(db, candidate)) continue
+        if (!isCatalogChoice(candidate) || !rates.forProduct(candidate, candidate.minimum) || !await approvedPrinter(db, candidate)) continue
         const { format, orientation } = candidate
         return NextResponse.json({ product: { format, orientation } }, { headers })
       }
