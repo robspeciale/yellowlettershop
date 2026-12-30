@@ -95,7 +95,8 @@ export function coldAuthority(mode:'create'|'resume'|'recover',context:TransferC
   if (mode==='create') {
     // A failed restore must not silently create a new signing identity.
     // ts-node may populate a compile cache before the test driver starts.
-    requireTransfer(readdirSync(root).every(name=>name==='v8-compile-cache' && lstatSync(join(root,name)).isDirectory()))
+    // Linux and macOS add the user number to its name.
+    requireTransfer(readdirSync(root).every(name=>/^v8-compile-cache(-\d+)?$/.test(name) && lstatSync(join(root,name)).isDirectory()))
     mkdirSync(witness,{mode:0o700})
     mkdirSync(keys,{mode:0o700})
     const ledger = basename(createPafLedger())

@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, it } from 'mocha'
 import { z } from 'zod'
 import { readPafLedger } from '@/lib/orders/paf-ledger'
 import { coldAuthority } from '@/lib/orders/transfer-disaster'
-import { issueReconciledRelease, issueRelease } from './transfer-approval-fixture'
+import { issueReconciledRelease, issueRelease, setEnvironment } from './transfer-approval-fixture'
 import { epoch, statementFixture } from './validation-fixture'
 
 const count = z.number().int().nonnegative()
@@ -38,10 +38,10 @@ describe('YLS disaster recovery for linked validation',function(){
   let root:string
   let original:NodeJS.ProcessEnv
   beforeEach(()=>{
-    original=process.env
+    original={...process.env}
     parent=realpathSync(tmpdir())
     root=mkdtempSync(join(parent,'yls-dr-'))
-    process.env={...original,TMP:root,TEMP:root,TMPDIR:root,NODE_ENV:'test'}
+    setEnvironment({...original,TMP:root,TEMP:root,TMPDIR:root,NODE_ENV:'test'})
   })
   function discard(path:string) {
     assert.equal(realpathSync(path),path)
@@ -50,7 +50,7 @@ describe('YLS disaster recovery for linked validation',function(){
     rmSync(path,{recursive:true,maxRetries:3})
   }
   afterEach(()=>{
-    process.env=original
+    setEnvironment(original)
     discard(root)
   })
 
@@ -68,7 +68,7 @@ describe('YLS disaster recovery for linked validation',function(){
     } finally {
       discard(old)
     }
-    process.env={...process.env,TEMP:root,TMP:root,TMPDIR:root}
+    setEnvironment({...process.env,TEMP:root,TMP:root,TMPDIR:root})
     return {source:basename(old),signer,head}
   }
 
@@ -86,7 +86,7 @@ describe('YLS disaster recovery for linked validation',function(){
     const t=mapping()
     assert.throws(()=>coldAuthority('resume',t.context,t.publicKey))
     assert.deepEqual(readdirSync(root),[])
-    process.env={...process.env,NODE_ENV:'production'}
+    setEnvironment({...process.env,NODE_ENV:'production'})
     assert.throws(()=>coldAuthority('create',t.context,t.publicKey))
     assert.deepEqual(readdirSync(root),[])
   })
@@ -205,14 +205,14 @@ describe('YLS disaster recovery for linked validation',function(){
     const f=setup()
     const other=mkdtempSync(join(parent,'yls-dr-'))
     const copy=join(other,basename(root))
-    const previous=process.env
+    const previous={...process.env}
     try {
       cpSync(root,copy,{recursive:true,force:false,errorOnExist:true})
-      process.env={...previous,TEMP:copy,TMP:copy,TMPDIR:copy}
+      setEnvironment({...previous,TEMP:copy,TMP:copy,TMPDIR:copy})
       assert.throws(f.resume)
       assert.throws(()=>coldAuthority('create',f.t.context,f.t.publicKey))
     } finally {
-      process.env=previous
+      setEnvironment(previous)
       discard(other)
     }
     assert.equal(f.resume().guid,f.start.guid)
@@ -243,7 +243,7 @@ describe('YLS disaster recovery for linked validation',function(){
     const readRestored=()=>readPafLedger(join(root,ledger),[t.context.team,'supplier-a',t.context.owner])
     const approve=(subject=proof)=>{
       const approval=issueRelease(root,subject)
-      process.env={...process.env,...approval.env}
+      setEnvironment({...process.env,...approval.env})
       return approval
     }
     assert.throws(()=>coldAuthority('resume',t.context,t.publicKey))

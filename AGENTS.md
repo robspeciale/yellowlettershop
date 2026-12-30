@@ -110,9 +110,9 @@ Verify the running project and its port mapping before connecting or applying lo
 - Therefore, `npm test` does not replace TypeScript checks.
 - The Jest configuration is not connected to a package script.
 - Do not assume that Jest or an E2E runner is active.
-- CI runs only `npm test` on Windows and Ubuntu with Node 18.
+- CI runs only `npm test` on Windows and Ubuntu with Node 24.
 - CI does not run type-checking, linting, building, or SQL assertions.
-- The local PDF.js repair uses `pdfjs-dist` 6.5.438. Its lockfile entry requires Node 22.13 or later. Node 18 CI does not cover this runtime requirement.
+- The local PDF.js repair uses `pdfjs-dist` 6.5.438. Its lockfile entry requires Node 22.13 or later. CI uses Node 24, which meets this requirement.
 
 For application changes:
 

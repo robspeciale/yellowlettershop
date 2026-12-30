@@ -75,7 +75,7 @@ Local Supabase uses these configured ports:
 - Therefore, `npm test` does not replace TypeScript checks.
 - The Jest configuration is not connected to a package script.
 - Do not assume that Jest or an E2E runner is active.
-- CI runs only `npm test` on Windows and Ubuntu with Node 18.
+- CI runs only `npm test` on Windows and Ubuntu with Node 24.
 - CI does not run type-checking, linting, building, or SQL assertions.
 
 For application changes:

@@ -12,6 +12,7 @@ import { readPafLedger } from '@/lib/orders/paf-ledger'
 import { coldAuthority } from '@/lib/orders/transfer-disaster'
 import { LocalTransferReceiver } from '@/lib/orders/transfer-receiver'
 import { scenario } from './validation-fixture'
+import { setEnvironment } from './transfer-approval-fixture'
 import { digest, hash, issueReceipt, restored } from './transfer-receipt-fixture'
 
 describe('Delayed YLS receipts for interrupted transfers',()=>{
@@ -20,17 +21,17 @@ describe('Delayed YLS receipts for interrupted transfers',()=>{
   let source:string
   let parent:string
   function selectMachine(path:string){
-    process.env={...original,TMP:path,TEMP:path,TMPDIR:path,NODE_ENV:'test'}
+    setEnvironment({...original,TMP:path,TEMP:path,TMPDIR:path,NODE_ENV:'test'})
   }
   beforeEach(()=>{
-    original=process.env
+    original={...process.env}
     parent=realpathSync(tmpdir())
     source=mkdtempSync(join(parent,'yls-dr-'))
     root=mkdtempSync(join(parent,'yls-dr-'))
     selectMachine(source)
   })
   afterEach(()=>{
-    process.env=original
+    setEnvironment(original)
     for (const path of [source,root]){
       assert.equal(realpathSync(path),path)
       assert.equal(dirname(path),parent)
@@ -105,7 +106,7 @@ describe('Delayed YLS receipts for interrupted transfers',()=>{
       ...edit,
     })
     const recover=(edit:Record<string,unknown>={})=>{
-      process.env={...process.env,...authorize(edit).env}
+      setEnvironment({...process.env,...authorize(edit).env})
       return open(coldAuthority('recover',context,peer,proof))
     }
     return {open,proof,context,t,initial,transfer,request,authorize,receipt,completedAt,read,recover,capture,originalState}

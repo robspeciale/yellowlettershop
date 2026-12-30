@@ -2,6 +2,14 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+// Edit the live environment. Linux reads TMPDIR from the process itself, so
+// replacing the process.env object would leave tmpdir() on the shared folder.
+export function setEnvironment(values:NodeJS.ProcessEnv) {
+  const next={...values}
+  for(const name of Object.keys(process.env))if(!(name in next))delete process.env[name]
+  Object.assign(process.env,next)
+}
+
 export function issueRelease(
   parent:string,
   proof:{source:string,signer:string,head:string},
