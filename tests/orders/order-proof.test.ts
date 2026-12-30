@@ -14,7 +14,7 @@ describe('Official order proof', () => {
     const original = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
     if (!original) Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true })
     let response = new Response(source, { headers })
-    const request = mock.method(globalThis, 'fetch', async (path, options) => {
+    const request = mock.method(globalThis, 'fetch', async (path: string, options: RequestInit) => {
       assert.equal(path, url)
       assert.equal(options.cache, 'no-store')
       assert.equal(options.mode, 'same-origin')

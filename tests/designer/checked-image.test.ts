@@ -41,7 +41,7 @@ if (require.main === module) {
       mode: 'insert', isLoadingImages: false, isUploadingImage: false,
       imageLibraryError: 'Uploads paused',
       savedImages: [{ id: 'held', url: remote, name: 'Fictional name', sourceUrl: remote }],
-      async onUploadImage() {}, onPick() {},
+      async onUploadImage() { return false }, onPick() {},
     }))
     assert.match(picker, /Uploads paused/)
     assert.doesNotMatch(picker, /<img|fictional\.invalid|Fictional name|type="file"/)

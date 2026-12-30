@@ -7,7 +7,7 @@ describe('Campaign links in list history', () => {
   it('holds old mailing-history searches, including the never-mailed condition, until cleared', () => {
     const list = { id: 'sample', campaigns: [{ sent_at: new Date().toISOString() }] } as unknown as SupabaseListWithJoins
     for (const type of ['not_mailed', 'in_last', 'more_than', 'between_dates']) {
-      const criteria = { columnFilters: [], listFilter: [list.id], logicalOperator: 'OR',
+      const criteria = { columnFilters: [], tagFilter: { tags: [], matchType: 'any' }, recordCountFilter: null, listFilter: [list.id], logicalOperator: 'OR',
         mailingHistoryFilter: { type, days: 14 } } as Parameters<typeof applyAdvancedBooleanFilters>[1]
       assert.equal(applyAdvancedBooleanFilters(list, criteria), false)
       assert.equal(applyAdvancedBooleanFilters({ ...list, campaigns: [] }, criteria), false)
