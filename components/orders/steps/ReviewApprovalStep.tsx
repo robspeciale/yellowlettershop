@@ -174,7 +174,7 @@ export function ReviewApprovalStep({ orderState }: OrderStepProps) {
             Review your final design before production
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-3 sm:px-6">
           {isGeneratingProof ? (
             <div className="text-center py-8">
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
@@ -182,7 +182,7 @@ export function ReviewApprovalStep({ orderState }: OrderStepProps) {
             </div>
           ) : proofUrl ? (
             <div className="space-y-4">
-              <div className="min-w-0 space-y-3 rounded-lg border bg-muted p-4 text-foreground">
+              <div className="min-w-0 space-y-3 rounded-lg border bg-muted p-2 text-foreground sm:p-4">
                 <div>
                   <h4 className="font-medium">Design Proof Ready</h4>
                   <p role="status" className="text-sm text-muted-foreground">

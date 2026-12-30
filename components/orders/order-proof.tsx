@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy, PDFDocumentLoadingTask, RenderTask } from 'pdfjs-dist'
-import { Download, Eye } from 'lucide-react'
-import { PdfProof } from '@/components/designer/preview/pdf-proof'
+import { Download, Eye, ZoomIn, ZoomOut } from 'lucide-react'
+import { PdfProof, zoomedPage } from '@/components/designer/preview/pdf-proof'
 import { Button } from '@/components/ui/button'
 import type { OrderSummary } from '@/lib/orders/order-summary'
 
@@ -41,9 +41,10 @@ type PreviewEvents = {
   onFailure: () => void
 }
 
-function ArchivePage({ doc, page, rendered, failed }: {
+function ArchivePage({ doc, page, zoomed, rendered, failed }: {
   doc: PDFDocumentProxy
   page: number
+  zoomed: boolean
   rendered: (page: number) => void
   failed?: () => void
 }) {
@@ -77,14 +78,18 @@ function ArchivePage({ doc, page, rendered, failed }: {
   return <>
     {state === 'loading' && <p role="status">Loading page…</p>}
     {state === 'failed' && <p role="alert">We could not display this page.</p>}
-    <canvas hidden={state !== 'ready'} ref={ref} role="img" aria-label={`Proof page ${page}`}
-      className="mx-auto max-h-[60dvh] max-w-full bg-white object-contain" />
+    <div role="region" aria-label="Proof page" tabIndex={zoomed ? 0 : undefined}
+      className={zoomed ? 'max-h-[70dvh] overflow-auto' : undefined}>
+      <canvas hidden={state !== 'ready'} ref={ref} role="img" aria-label={`Proof page ${page}`}
+        className={`mx-auto bg-white ${zoomed ? zoomedPage : 'max-h-[60dvh] max-w-full object-contain'}`} />
+    </div>
   </>
 }
 
 function ArchiveViewer({ url, review }: { url: string; review?: PreviewEvents }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>()
   const [page, setPage] = useState(1)
+  const [zoomed, setZoomed] = useState(false)
   const seen = useRef(new Set<number>())
   const hash = useRef('')
   const rendered = useCallback((number: number) => {
@@ -132,7 +137,12 @@ function ArchiveViewer({ url, review }: { url: string; review?: PreviewEvents })
       <span aria-live="polite">Page {page} of {doc.numPages}</span>
       <Button size="sm" variant="outline" disabled={page === doc.numPages} onClick={() => setPage(page + 1)}>Next</Button>
     </div>}
-    <ArchivePage key={page} doc={doc} page={page} rendered={rendered} failed={failed} />
+    <div className="flex justify-end">
+      <Button size="sm" variant="outline" onClick={() => setZoomed(!zoomed)}>
+        {zoomed ? <><ZoomOut /> Fit</> : <><ZoomIn /> Zoom</>}
+      </Button>
+    </div>
+    <ArchivePage key={page} doc={doc} page={page} zoomed={zoomed} rendered={rendered} failed={failed} />
   </>
 }
 
@@ -152,7 +162,7 @@ export function ArchivedProof({ url, filename = 'order-proof.pdf', review }: {
         <a href={url} download={filename}><Download className="mr-2 h-4 w-4" /> Download</a>
       </Button>
     </div>
-    {open && <div className="w-full min-w-0 space-y-3 rounded-lg bg-background p-2 text-foreground">
+    {open && <div className="w-full min-w-0 space-y-3 rounded-lg bg-background p-1 text-foreground sm:p-2">
       <ArchiveViewer url={url} review={review} />
     </div>}
   </>

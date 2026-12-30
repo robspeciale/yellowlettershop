@@ -229,7 +229,7 @@ export function Header() {
           />
         </Link>
 
-        <nav className='hidden md:flex items-center gap-6 text-sm font-medium'>
+        <nav className='hidden xl:flex items-center gap-6 text-sm font-medium'>
           {navLinks.map((link) => {
             const IconComponent = link.icon;
             
@@ -393,7 +393,7 @@ export function Header() {
             </>
           )}
 
-          <div className='md:hidden'>
+          <div className='xl:hidden'>
             <Sheet>
               <SheetTrigger asChild>
                 <Button variant='ghost' size='icon'>

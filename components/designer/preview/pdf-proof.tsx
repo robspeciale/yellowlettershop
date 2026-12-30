@@ -7,6 +7,10 @@ import { renderProof } from "./pdf-render"
 
 type Side = "Front" | "Back"
 
+// Phones show about two and a half screens of width, so printed text is readable
+// with little panning. Larger screens use every rendered pixel.
+export const zoomedPage = "h-auto w-[240vw] max-w-none sm:w-auto"
+
 export function PdfProof({ pdf, retry, onDisplay }: {
   pdf: Blob
   retry: () => void
@@ -66,7 +70,12 @@ export function PdfProof({ pdf, retry, onDisplay }: {
           {zoomed ? <><ZoomOut /> Fit</> : <><ZoomIn /> Zoom</>}
         </Button>
       </div>
-      <div className="flex min-h-0 flex-1 overflow-auto p-3">
+      <div
+        role="region"
+        aria-label="Proof page"
+        tabIndex={zoomed ? 0 : undefined}
+        className="flex min-h-0 flex-1 overflow-auto p-1 sm:p-3"
+      >
         {status === "loading" && (
           <div role="status" className="m-auto flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Loading both sides…
@@ -85,7 +94,7 @@ export function PdfProof({ pdf, retry, onDisplay }: {
             hidden={!ready || label !== side}
             role="img"
             aria-label={`${label} of design proof`}
-            className={`m-auto shrink-0 bg-white shadow-sm ${zoomed ? "max-w-none" : "max-h-full max-w-full object-contain"}`}
+            className={`m-auto shrink-0 bg-white shadow-sm ${zoomed ? zoomedPage : "max-h-full max-w-full object-contain"}`}
           />
         ))}
       </div>
