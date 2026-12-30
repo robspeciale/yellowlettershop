@@ -1,6 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { displayCost, type StaffPayment } from '@/lib/admin/history-contract';
+import { refundableBalance } from '@/lib/admin/refund-review';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,29 +13,25 @@ import {
   AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { DollarSign, ArrowDownCircle, RotateCcw } from 'lucide-react';
+import { DollarSign, RotateCcw } from 'lucide-react';
 
 /**
  * Derived from the order's inline payment columns (lib/admin/order-service
  * inlinePayments). All amounts are DOLLARS — orders store dollars, not cents.
  */
-interface Payment {
-  stripe_payment_intent_id: string;
-  amount: number | null;
-  amount_captured: number | null;
-  amount_refunded: number | null;
-  status: string | null;
-  captured_at: string | null;
-  refunded_at: string | null;
-}
-
 interface OrderPaymentActionsProps {
-  payments: Payment[];
-  onCapture: (paymentIntentId: string) => Promise<void>;
-  onRefund: (paymentIntentId: string, amount?: number, reason?: string) => Promise<void>;
+  payments: StaffPayment[];
+  review: boolean;
+  reviewMessage?: string;
+  onRefund: (paymentIntentId: string, operationId: string, amount: number, reason?: string) => Promise<void>;
 }
 
 const paymentStatusConfig: Record<string, { label: string; className: string }> = {
+  canceled: { label: 'Canceled', className: 'bg-gray-500/10 text-gray-600' },
+  cancelled: { label: 'Canceled', className: 'bg-gray-500/10 text-gray-600' },
+  partially_refunded: { label: 'Partially refunded', className: 'bg-purple-500/10 text-purple-600' },
+  disputed: { label: 'Disputed', className: 'bg-red-500/10 text-red-600' },
+  review: { label: 'Needs review', className: 'bg-amber-500/10 text-amber-800' },
   pending: { label: 'Pending', className: 'bg-gray-500/10 text-gray-500' },
   authorized: { label: 'Authorized', className: 'bg-amber-500/10 text-amber-600 animate-pulse' },
   captured: { label: 'Captured', className: 'bg-emerald-500/10 text-emerald-600' },
@@ -41,23 +39,35 @@ const paymentStatusConfig: Record<string, { label: string; className: string }> 
   refunded: { label: 'Refunded', className: 'bg-purple-500/10 text-purple-500' },
 };
 
-export function OrderPaymentActions({ payments, onCapture, onRefund }: OrderPaymentActionsProps) {
+export function OrderPaymentActions({ payments, review, reviewMessage, onRefund }: OrderPaymentActionsProps) {
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const handleCapture = async (piId: string) => {
-    setIsProcessing(true);
-    try { await onCapture(piId); } finally { setIsProcessing(false); }
-  };
+  const [issue, setIssue] = useState('')
+  const request = useRef<string | null>(null)
 
-  const handleRefund = async (piId: string) => {
-    setIsProcessing(true);
+  const handleRefund = async (piId: string, remainingCents:number) => {
+    if (review || request.current) return
+    if (!/^\d+(\.\d{1,2})?$/.test(refundAmount) || Number(refundAmount) <= 0) {
+      setIssue('Enter a refund amount in dollars and cents.')
+      return
+    }
+    const cents = Math.round(Number(refundAmount) * 100)
+    if (!Number.isSafeInteger(cents) || cents > remainingCents) {
+      setIssue('Enter an amount within the remaining balance.')
+      return
+    }
+    setIsProcessing(true)
+    request.current = crypto.randomUUID()
     try {
-      const amount = refundAmount ? Math.round(parseFloat(refundAmount) * 100) : undefined;
-      await onRefund(piId, amount, refundReason || undefined);
-      setRefundAmount('');
-      setRefundReason('');
+      await onRefund(piId, request.current, cents, refundReason || undefined)
+      request.current = null
+      setIssue('')
+      setRefundAmount('')
+      setRefundReason('')
+    } catch {
+      setIssue('Check this refund with support before retrying. The result is unconfirmed.')
     } finally {
       setIsProcessing(false);
     }
@@ -67,7 +77,7 @@ export function OrderPaymentActions({ payments, onCapture, onRefund }: OrderPaym
     return (
       <Card>
         <CardContent className="py-8 text-center text-muted-foreground text-sm">
-          No payment records for this order.
+          No linked payment record. Check the original payment before taking action.
         </CardContent>
       </Card>
     );
@@ -76,25 +86,27 @@ export function OrderPaymentActions({ payments, onCapture, onRefund }: OrderPaym
   return (
     <div className="space-y-4">
       {payments.map((payment) => {
-        const config = paymentStatusConfig[payment.status ?? 'pending'] ?? paymentStatusConfig.pending;
-        const canCapture = payment.status === 'authorized';
-        const canRefund = payment.status === 'captured';
-        const displayAmount = payment.amount_captured ?? payment.amount ?? 0;
+        const config = paymentStatusConfig[payment.status ?? 'review'] ?? paymentStatusConfig.review;
+        const captured = payment.amount_captured;
+        const balance=refundableBalance(payment);
+        const piId=payment.stripe_payment_intent_id;
 
         return (
-          <Card key={payment.stripe_payment_intent_id} className="overflow-hidden">
+          <Card key={piId ?? 'unlinked'} className="overflow-hidden">
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-sm flex items-center gap-2">
                   <DollarSign className="h-4 w-4" />
-                  <span className="font-mono">${displayAmount.toFixed(2)}</span>
+                  <span className="font-mono">Order total {displayCost(payment.amount)}</span>
                 </CardTitle>
                 <Badge className={`text-xs ${config.className}`}>{config.label}</Badge>
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="text-xs space-y-1 text-muted-foreground">
-                <p>Stripe: <code className="font-mono">{payment.stripe_payment_intent_id}</code></p>
+                <p>Recorded capture {displayCost(captured)}</p>
+                {piId ? <p className="break-all">Stripe reference <code className="font-mono">{piId}</code></p> :
+                  <p>Unlinked payment. Check the original record.</p>}
                 {payment.captured_at && <p>Captured: {new Date(payment.captured_at).toLocaleString()}</p>}
                 {payment.amount_refunded != null && payment.amount_refunded > 0 && (
                   <p className="text-purple-500">
@@ -105,35 +117,14 @@ export function OrderPaymentActions({ payments, onCapture, onRefund }: OrderPaym
               </div>
 
               <div className="flex gap-2 pt-1">
-                {canCapture && (
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" disabled={isProcessing}>
-                        <ArrowDownCircle className="h-3.5 w-3.5 mr-1.5" />
-                        Capture Payment
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Capture ${displayAmount.toFixed(2)}?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          This will finalize the charge on the customer's card. This action cannot be undone.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => handleCapture(payment.stripe_payment_intent_id)}>
-                          Capture
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
+                {issue && <p role="alert">{issue}</p>}
+                {review && !issue && !isProcessing && (
+                  <p role="alert">{reviewMessage || 'Refund needs review. Check the original request and balance before another refund.'}</p>
                 )}
-
-                {canRefund && (
+                {balance && piId && !review && (
                   <AlertDialog>
                     <AlertDialogTrigger asChild>
-                      <Button size="sm" variant="destructive" disabled={isProcessing}>
+                      <Button size="sm" variant="destructive" disabled={isProcessing || !!request.current}>
                         <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
                         Refund
                       </Button>
@@ -142,21 +133,21 @@ export function OrderPaymentActions({ payments, onCapture, onRefund }: OrderPaym
                       <AlertDialogHeader>
                         <AlertDialogTitle>Refund this payment?</AlertDialogTitle>
                         <AlertDialogDescription>
-                          Original amount: ${displayAmount.toFixed(2)}. Leave amount blank for a full refund.
+                          Remaining balance {displayCost(balance.remainingCents/100)}. A refund does not cancel printing.
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <div className="space-y-3 py-2">
                         <div className="space-y-1">
-                          <Label className="text-xs">Refund Amount (optional)</Label>
+                          <Label htmlFor="refund-amount" className="text-xs">Refund amount</Label>
                           <Input
-                            type="number" step="0.01" placeholder="Full refund"
+                            id="refund-amount" type="number" step="0.01" placeholder="0.00"
                             value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)}
                           />
                         </div>
                         <div className="space-y-1">
-                          <Label className="text-xs">Reason</Label>
+                          <Label htmlFor="refund-note" className="text-xs">Internal note</Label>
                           <Input
-                            placeholder="e.g. Customer request"
+                            id="refund-note" placeholder="e.g. Customer request"
                             value={refundReason} onChange={(e) => setRefundReason(e.target.value)}
                           />
                         </div>
@@ -165,7 +156,7 @@ export function OrderPaymentActions({ payments, onCapture, onRefund }: OrderPaym
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                         <AlertDialogAction
                           className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                          onClick={() => handleRefund(payment.stripe_payment_intent_id)}
+                          onClick={() => handleRefund(piId,balance.remainingCents)}
                         >
                           Confirm Refund
                         </AlertDialogAction>

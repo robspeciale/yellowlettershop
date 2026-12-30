@@ -1,267 +1,164 @@
-/**
- * Background Job Queue System
- *
- * Job STATE is persisted to the `background_jobs` Postgres table via the
- * service-role client, so status survives serverless instance recycling and a
- * different instance can read authoritative progress. The async work may still
- * run in-process, but the DB row — not an in-memory Map — is the source of
- * truth. Pure mapping logic lives in ./job-mappers; processors in
- * ./job-processors.
- */
 import 'server-only'
+import type { NextRequest } from 'next/server'
+import { z } from 'zod'
+import { getAuthenticatedUser } from '@/lib/auth/middleware'
+import { callerTables } from '@/lib/mailing-lists/paused-routes'
 import { createClient } from '@/utils/supabase/service'
 import { releaseBatchSlot } from '@/lib/system/batch-limits'
+import { deferredJob, jobUnavailable } from './deferred-jobs'
 import {
-  type Job,
-  type JobData,
-  type JobMetadata,
-  type JobResult,
-  type JobRow,
-  type JobType,
-  clampProgress,
-  estimateTimeRemaining,
-  fromJobRow,
-  generateJobId,
-  toInsertRow,
+  type Job, type JobData, type JobMetadata, type JobRecord, type JobResult, type JobType,
+  jobColumns, jobId, jobRecord, jobSummary, untouched,
 } from './job-mappers'
 
 export type {
-  Job,
-  JobData,
-  JobMetadata,
-  JobProgress,
-  JobResult,
-  JobStatus,
-  JobType,
+  Job, JobData, JobMetadata, JobProgress, JobResult, JobStatus, JobType,
 } from './job-mappers'
 
-const TABLE = 'background_jobs'
+const table = 'background_jobs'
+const ownerId = z.string().uuid()
+type Access = { request: NextRequest; owner: string }
 
-// Same-instance listeners only (best effort). Cross-instance consumers must
-// poll getJob, which reads the authoritative DB row.
-const jobCallbacks = new Map<string, (job: Job) => void>()
-
-function db() {
-  return createClient()
+// Keep the original entry points closed for older callers. In particular,
+// neither a delayed completion nor an age-based cleanup may erase evidence.
+export const createJob: (
+  type: JobType, data: JobData, userId: string, metadata?: JobMetadata,
+) => Promise<never> = async type => {
+  throw Error(deferredJob(type).error)
 }
 
-async function fetchRow(jobId: string): Promise<JobRow | null> {
-  const { data, error } = await db()
-    .from(TABLE)
-    .select('*')
-    .eq('id', jobId)
-    .maybeSingle()
-  if (error) {
-    console.error(`Job fetch error for ${jobId}:`, error)
-    return null
+async function unavailable(): Promise<never> {
+  throw Error(jobUnavailable.error)
+}
+
+export const startJob: (id: string) => Promise<never> = unavailable
+export const updateJobProgress: (
+  id: string, progress: number, message?: string, metadata?: Partial<JobMetadata>,
+) => Promise<never> = unavailable
+export const completeJob: (id: string, result: JobResult) => Promise<never> = unavailable
+export const failJob: (id: string, error: string) => Promise<never> = unavailable
+export const cleanupOldJobs: (maxAge?: number) => Promise<never> = unavailable
+export const onJobUpdate: (id: string, callback: (job: Job) => void) => never = () => {
+  throw Error(jobUnavailable.error)
+}
+
+export class JobAccessEnded extends Error {}
+
+async function confirmOwner({ request, owner }: Access) {
+  request.signal.throwIfAborted()
+  const user = await getAuthenticatedUser(request)
+  request.signal.throwIfAborted()
+  if (!user || user.id !== owner) throw new JobAccessEnded()
+}
+
+function checkedRow(value: unknown, owner: string, id?: string) {
+  const row = jobRecord.safeParse(value)
+  if (!row.success || row.data.user_id !== owner || (id && row.data.id !== id)) {
+    throw Error('Job unavailable')
   }
-  return (data as JobRow | null) ?? null
+  return row.data
 }
 
-async function applyRowUpdate(
-  jobId: string,
-  patch: Partial<JobRow>
-): Promise<Job | null> {
-  const { data, error } = await db()
-    .from(TABLE)
-    .update(patch)
-    .eq('id', jobId)
-    .select('*')
-    .maybeSingle()
-  if (error || !data) {
-    if (error) console.error(`Job update error for ${jobId}:`, error)
-    return null
+// The public projection omits errors and results. Check that both are null
+// in the database before offering cancellation. Keep the final write guarded
+// independently because another worker can still start or finish the job.
+async function summaries(scope: Access, rows: JobRecord[], id?: string) {
+  if (!rows.some(untouched)) return rows.map(row => jobSummary(row))
+  const db = await callerTables(scope.request)
+  let query = db.from(table).select(jobColumns, { count: 'exact' })
+    .eq('user_id', scope.owner).eq('status', 'pending').eq('progress', 0)
+    .is('started_at', null).is('completed_at', null).is('error', null).is('result', null)
+  if (id) query = query.eq('id', id)
+  const { data, count, error } = await query.abortSignal(scope.request.signal)
+  if (error || !data || data.length !== count) throw Error('Job history unavailable')
+  const pending = new Map<string, JobRecord>()
+  for (const item of data) {
+    const row = checkedRow(item, scope.owner, id)
+    if (!untouched(row) || pending.has(row.id)) throw Error('Job history unavailable')
+    pending.set(row.id, row)
   }
-  const job = fromJobRow(data as JobRow)
-  notify(job)
-  return job
-}
-
-function notify(job: Job): void {
-  const callback = jobCallbacks.get(job.id)
-  if (callback) callback(job)
-}
-
-/**
- * Create and persist a new background job, then kick off in-process work.
- * Returns the persisted Job. Async because the row is written before return so
- * any instance can immediately read it.
- */
-export async function createJob(
-  type: JobType,
-  data: JobData,
-  userId: string,
-  metadata?: JobMetadata
-): Promise<Job> {
-  const job: Job = {
-    id: generateJobId(),
-    type,
-    status: 'pending',
-    progress: 0,
-    data,
-    createdAt: new Date(),
-    userId,
-    metadata,
-  }
-
-  const { error } = await db().from(TABLE).insert(toInsertRow(job))
-  if (error) {
-    console.error('Job creation error:', error)
-    throw new Error('Failed to persist background job')
-  }
-
-  // Kick off processing without blocking the caller. Dynamic import breaks the
-  // job-queue <-> job-processors require cycle (processors import the mutators
-  // below). Failures are caught and recorded on the row.
-  void import('./job-processors').then(({ processJob }) =>
-    processJob(job.id).catch((err) => {
-      console.error(`Job ${job.id} dispatch failed:`, err)
-    })
-  )
-
-  return job
-}
-
-/** Get a job by id from the authoritative DB row. */
-export async function getJob(jobId: string): Promise<Job | undefined> {
-  const row = await fetchRow(jobId)
-  return row ? fromJobRow(row) : undefined
-}
-
-/** Get all jobs for a user from the DB, newest first. */
-export async function getUserJobs(userId: string): Promise<Job[]> {
-  const { data, error } = await db()
-    .from(TABLE)
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-  if (error) {
-    console.error(`User jobs fetch error for ${userId}:`, error)
-    return []
-  }
-  return (data as JobRow[] | null)?.map(fromJobRow) ?? []
-}
-
-/** Mark a job as running (transitions pending -> running, stamps started_at). */
-export async function startJob(jobId: string): Promise<Job | undefined> {
-  const row = await fetchRow(jobId)
-  if (!row || row.status !== 'pending') return undefined
-  return (await applyRowUpdate(jobId, {
-    status: 'running',
-    started_at: new Date().toISOString(),
-  })) ?? undefined
-}
-
-/** Update job progress (0-100) and optionally merge metadata. */
-export async function updateJobProgress(
-  jobId: string,
-  progress: number,
-  _message?: string,
-  metadata?: Partial<JobMetadata>
-): Promise<void> {
-  const row = await fetchRow(jobId)
-  if (!row) return
-
-  const nextProgress = clampProgress(progress)
-  const mergedMetadata: JobMetadata = { ...row.metadata, ...metadata }
-
-  const startedAt = row.started_at ? new Date(row.started_at) : undefined
-  const remaining = estimateTimeRemaining(startedAt, nextProgress)
-  if (remaining !== undefined) {
-    mergedMetadata.estimatedTimeRemaining = remaining
-  }
-
-  await applyRowUpdate(jobId, {
-    progress: nextProgress,
-    metadata: mergedMetadata,
+  await confirmOwner(scope)
+  return rows.map(row => {
+    const match = pending.get(row.id)
+    return jobSummary(row, match?.created_at === row.created_at && match.type === row.type)
   })
 }
 
-/** Complete a job successfully and release its batch slot. */
-export async function completeJob(
-  jobId: string,
-  result: JobResult
-): Promise<void> {
-  const row = await fetchRow(jobId)
-  if (!row) return
-
-  await applyRowUpdate(jobId, {
-    status: 'completed',
-    progress: 100,
-    result: result ?? null,
-    completed_at: new Date().toISOString(),
-  })
-
-  releaseBatchSlot(row.user_id)
-  jobCallbacks.delete(jobId)
+// Use the same credential as withAuth and let table policies restrict reads.
+// A failed or partial history must not look like an empty queue.
+export async function getUserJobs(scope: Access) {
+  const owner = ownerId.parse(scope.owner)
+  const { request } = scope
+  request.signal.throwIfAborted()
+  const db = await callerTables(request)
+  const { data, count, error } = await db.from(table).select(jobColumns, { count: 'exact' })
+    .eq('user_id', owner).order('created_at', { ascending: false }).order('id').abortSignal(request.signal)
+  if (error || !data || count !== data.length) throw Error('Job history unavailable')
+  const items = data.map(row => checkedRow(row, owner))
+  if (new Set(items.map(item => item.id)).size !== count) throw Error('Job history unavailable')
+  await confirmOwner(scope)
+  return summaries(scope, items)
 }
 
-/** Fail a job with an error message and release its batch slot. */
-export async function failJob(jobId: string, error: string): Promise<void> {
-  const row = await fetchRow(jobId)
-  if (!row) return
-
-  await applyRowUpdate(jobId, {
-    status: 'failed',
-    error,
-    completed_at: new Date().toISOString(),
-  })
-
-  releaseBatchSlot(row.user_id)
-  jobCallbacks.delete(jobId)
+async function ownedRow(id: string, scope: Access) {
+  jobId.parse(id)
+  const owner = ownerId.parse(scope.owner)
+  const { request } = scope
+  request.signal.throwIfAborted()
+  const db = await callerTables(request)
+  const { data, error } = await db.from(table).select(jobColumns)
+    .eq('id', id).eq('user_id', owner).abortSignal(request.signal).maybeSingle()
+  if (error) throw Error('Job unavailable')
+  const row = data ? checkedRow(data, owner, id) : undefined
+  await confirmOwner(scope)
+  return row
 }
 
-/**
- * Cancel a job. Returns false if it is missing or already terminal. Uses a
- * status-guarded conditional update so two instances cannot both "cancel".
- */
-export async function cancelJob(jobId: string): Promise<boolean> {
-  const row = await fetchRow(jobId)
-  if (!row || row.status === 'completed' || row.status === 'failed') {
-    return false
-  }
-
-  const { data, error } = await db()
-    .from(TABLE)
-    .update({ status: 'cancelled', completed_at: new Date().toISOString() })
-    .eq('id', jobId)
-    .in('status', ['pending', 'running', 'cancelled'])
-    .select('*')
-    .maybeSingle()
-
-  if (error || !data) {
-    if (error) console.error(`Job cancel error for ${jobId}:`, error)
-    return false
-  }
-
-  notify(fromJobRow(data as JobRow))
-  releaseBatchSlot(row.user_id)
-  jobCallbacks.delete(jobId)
-  return true
+export async function getJob(id: string, scope: Access) {
+  const row = await ownedRow(id, scope)
+  return row ? (await summaries(scope, [row], id))[0] : undefined
 }
 
-/**
- * Register a best-effort callback for job updates on THIS instance only.
- * Cross-instance consumers must poll getJob.
- */
-export function onJobUpdate(jobId: string, callback: (job: Job) => void): void {
-  jobCallbacks.set(jobId, callback)
+// The schema permits only a service write. Recheck the exact pending row in
+// that write. Processing, cancellation and retries can race for the same row.
+async function finishPending(row: JobRecord, status: 'failed' | 'cancelled', signal?: AbortSignal) {
+  signal?.throwIfAborted()
+  if (!untouched(row)) throw Error('Job already handled')
+  const query = createClient().from(table).update({
+    status, completed_at: new Date().toISOString(),
+    ...(status === 'failed' ? { error: deferredJob(row.type).error } : {}),
+  }).eq('id', row.id).eq('user_id', row.user_id).eq('type', row.type)
+    .eq('created_at', row.created_at).eq('status', 'pending')
+    .is('started_at', null).is('completed_at', null).eq('progress', 0)
+    .is('error', null).is('result', null).select(jobColumns)
+  const { data, error } = await (signal ? query.abortSignal(signal) : query).single()
+  if (error || !data) throw Error('Job change unconfirmed')
+  const saved = checkedRow(data, row.user_id, row.id)
+  if (saved.type !== row.type || saved.created_at !== row.created_at || saved.status !== status ||
+      saved.started_at !== null || saved.progress !== 0 || !saved.completed_at) throw Error('Job change unconfirmed')
+  releaseBatchSlot(saved.user_id)
+  signal?.throwIfAborted()
+  return saved
 }
 
-/** Delete old terminal jobs. Returns the number of rows removed. */
-export async function cleanupOldJobs(
-  maxAge: number = 24 * 60 * 60 * 1000
-): Promise<number> {
-  const cutoff = new Date(Date.now() - maxAge).toISOString()
-  const { data, error } = await db()
-    .from(TABLE)
-    .delete()
-    .lt('completed_at', cutoff)
-    .in('status', ['completed', 'failed', 'cancelled'])
-    .select('id')
-  if (error) {
-    console.error('Job cleanup error:', error)
-    return 0
-  }
-  return (data as { id: string }[] | null)?.length ?? 0
+export async function cancelJob(id: string, scope: Access) {
+  const row = await ownedRow(id, scope)
+  if (!row) return undefined
+  const current = jobSummary(row)
+  if (current.status === 'cancelled') return current
+  return jobSummary(await finishPending(row, 'cancelled', scope.request.signal))
+}
+
+// A previously queued worker may still call this after a restart. Read only
+// its identity and state. Never load a recipient list or run a processor.
+export async function rejectQueuedJob(id: string) {
+  jobId.parse(id)
+  const { data, error } = await createClient().from(table).select(jobColumns)
+    .eq('id', id).eq('status', 'pending').is('started_at', null).is('completed_at', null)
+    .eq('progress', 0).is('error', null).is('result', null).maybeSingle()
+  if (error) throw Error('Job unavailable')
+  if (!data) return
+  const row = jobRecord.safeParse(data)
+  if (!row.success || row.data.id !== id) throw Error('Job unavailable')
+  await finishPending(row.data, 'failed')
 }

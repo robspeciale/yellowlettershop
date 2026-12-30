@@ -98,6 +98,12 @@ describe('mapRowsToRecords', () => {
 })
 
 describe('parseCsv', () => {
+  it('refuses ambiguous labels, extra fields and broken quoting', () => {
+    assert.throws(() => parseCsv('City, CITY\nA,B'), /unique/)
+    assert.throws(() => parseCsv('City,ZIP\nA,B,C'))
+    assert.throws(() => parseCsv('City,ZIP\n"Test,01234'))
+  })
+
   it('parses a simple CSV into header-keyed objects', () => {
     const csv = 'first_name,last_name,zip\nJohn,Smith,78701\nJane,Doe,10001'
     const rows = parseCsv(csv)

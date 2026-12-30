@@ -29,7 +29,7 @@ interface DesignerWorkspaceSidebarProps {
   onPanelChange: (panel: WorkspacePanel) => void
   onToolChange: (tool: Tool) => void
   onAddModule: (moduleId: string) => void
-  onUploadImage: (file: File, name: string) => Promise<void>
+  onUploadImage: (file: File, name: string) => Promise<boolean>
   onInsertImage: (asset: DesignerImageAsset) => void
   onSelectElement: (id: string) => void
   onUpdateElement: (id: string, updates: Partial<DesignElement>) => void
@@ -82,6 +82,9 @@ export function DesignerWorkspaceSidebar(props: DesignerWorkspaceSidebarProps) {
       <div className={cn("w-80 overflow-y-auto border-r", designerBorder.base, designerSurface.panel)}>
         {props.activePanel === "modules" && (
           <ModulesPanel
+            key={props.activeTool === "images"
+              ? JSON.stringify([props.activePage, props.imagePickerMode, props.selectedElementId])
+              : "modules"}
             activeTool={props.activeTool}
             elements={props.elements}
             onSelectTool={props.onToolChange}
@@ -119,7 +122,9 @@ export function DesignerWorkspaceSidebar(props: DesignerWorkspaceSidebarProps) {
         )}
         {props.activePanel === "background" && (
           <BackgroundPanel
+            key={props.activePage}
             page={props.activePage}
+            onPickImage={props.onInsertImage}
             background={props.pageBackground}
             savedImages={props.savedImages}
             imageLibraryError={props.imageLibraryError}
@@ -131,9 +136,11 @@ export function DesignerWorkspaceSidebar(props: DesignerWorkspaceSidebarProps) {
         )}
         {props.activePanel === "preflight" && (
           <PreflightPanel
+            activePage={props.activePage}
             elements={props.elements}
             canvasSize={props.canvasSize}
             specRects={props.specRects}
+            background={props.pageBackground}
             onSelectElement={props.onSelectElement}
           />
         )}

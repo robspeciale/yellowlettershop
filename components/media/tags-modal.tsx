@@ -1,268 +1,172 @@
-"use client"
+'use client'
 
-import React, { useState, useEffect } from 'react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
-import { Trash2, Plus } from 'lucide-react'
-import { toast } from 'sonner'
-import { createClient } from '@/utils/supabase/client'
-import { ensureTagExists } from '@/lib/tag-manager/tag-utils'
+import { libraryFile, sameFile, type FileChange, type LibraryFile } from '@/lib/assets/library-contract'
+import { createTag, labelKey, tagList, type PersonalTag } from '@/lib/tags/contract'
 
-interface TagsModalProps {
-  isOpen: boolean
+type Props = {
+  files: LibraryFile[]
+  allFiles: LibraryFile[]
+  tags: PersonalTag[]
+  busy: boolean
+  draft?: string
+  remember?: (value: string) => void
   onClose: () => void
-  assets: any[] // Array of assets to manage tags for
-  onTagsUpdate: () => void // Callback to refresh assets after tag changes
-  allMediaFiles?: any[] // All media files to extract available tags from
+  onApply: (change: FileChange | { kind: 'create', name: string }) => void
 }
 
-export function TagsModal({ isOpen, onClose, assets, onTagsUpdate, allMediaFiles = [] }: TagsModalProps) {
-  const [newTag, setNewTag] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-  const [existingTags, setExistingTags] = useState<string[]>([])
-  const [availableTags, setAvailableTags] = useState<any[]>([])
+type Row = {
+  name: string
+  tag?: PersonalTag
+  ambiguous?: boolean
+  count: number
+}
 
-  // Get all unique tags from the selected assets
-  useEffect(() => {
-    if (assets.length > 0) {
-      const allTags = new Set<string>()
-      assets.forEach(asset => {
-        const tags = asset.metadata?.tags || []
-        tags.forEach((tag: string) => allTags.add(tag))
-      })
-      setExistingTags(Array.from(allTags).sort())
-    }
-  }, [assets])
+function selectedLabels(files: LibraryFile[], allFiles: LibraryFile[], tags: PersonalTag[]) {
+  if (!files.length || !Array.isArray(allFiles) || !tagList.safeParse({ tags }).success ||
+      !files.every(file => libraryFile.safeParse(file).success && file.user_id === files[0].user_id) ||
+      !tags.every(tag => tag.user_id === files[0].user_id)) return null
 
-  // Fetch available tags from Tag Manager system
-  useEffect(() => {
-    const fetchAvailableTags = async () => {
-      try {
-        const supabase = createClient()
-        const { data: { user } } = await supabase.auth.getUser()
-
-        if (!user) {
-          throw new Error('User not authenticated')
-        }
-
-        const response = await fetch(`/api/tags?userId=${user.id}`)
-        if (response.ok) {
-          const data = await response.json()
-          setAvailableTags(data.tags || [])
-        } else {
-          throw new Error('Failed to fetch tags')
-        }
-      } catch (error) {
-        console.error('Error fetching tags:', error)
-        // Fallback: extract from media files if Tag Manager system fails
-        if (allMediaFiles.length > 0) {
-          const allTags = new Set<string>()
-          allMediaFiles.forEach(file => {
-            const tags = file.metadata?.tags || []
-            tags.forEach((tag: string) => allTags.add(tag))
-          })
-          const sortedTags = Array.from(allTags).sort().map(name => ({ name }))
-          setAvailableTags(sortedTags)
-        }
-      }
-    }
-
-    fetchAvailableTags()
-  }, [allMediaFiles])
-
-  const handleAddTag = async (tagToAdd?: string) => {
-    const tag = tagToAdd || newTag.trim()
-    if (!tag) return
-
-    const trimmedTag = tag.toLowerCase()
-
-    // Check if tag already exists on any of the selected assets
-    if (existingTags.includes(trimmedTag)) {
-      toast.error('This tag is already applied to the selected files')
-      return
-    }
-
-    setIsLoading(true)
-    try {
-      // Ensure tag exists in Tag Manager (only for new tags created via input)
-      if (!tagToAdd) {
-        try {
-          await ensureTagExists(trimmedTag)
-        } catch (error) {
-          console.error('Error ensuring tag exists in Tag Manager:', error)
-          // Continue with adding tag to assets even if Tag Manager creation fails
-        }
-      }
-
-      // Add tag to all selected assets
-      for (const asset of assets) {
-        const currentTags = asset.metadata?.tags || []
-        const updatedTags = [...currentTags, trimmedTag]
-
-        await fetch('/api/assets', {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            assetId: asset.id,
-            tags: updatedTags
-          }),
-        })
-      }
-
-      toast.success(`Added "${trimmedTag}" to ${assets.length} file${assets.length !== 1 ? 's' : ''}`)
-      if (!tagToAdd) setNewTag('') // Only clear input if adding from input field
-      onTagsUpdate()
-
-      // Update existing tags list
-      setExistingTags(prev => [...prev, trimmedTag].sort())
-    } catch (error) {
-      console.error('Error adding tag:', error)
-      toast.error('Failed to add tag')
-    } finally {
-      setIsLoading(false)
+  // A new name can also link legacy labels on files outside the selection.
+  const pending = new Map(files.map(file => [file.id.toLowerCase(), file]))
+  if (pending.size !== files.length) return null
+  const ids = new Set<string>()
+  const outside = new Set<string>()
+  for (const file of allFiles) {
+    if (!libraryFile.safeParse(file).success || file.user_id !== files[0].user_id) return null
+    const id = file.id.toLowerCase()
+    if (ids.has(id)) return null
+    ids.add(id)
+    const selected = pending.get(id)
+    if (selected) {
+      if (!sameFile(selected, file)) return null
+      pending.delete(id)
+    } else {
+      for (const name of file.tags ?? []) outside.add(labelKey(name))
     }
   }
+  if (pending.size) return null
 
-  const handleClearAllTags = async () => {
-    if (existingTags.length === 0) return
-
-    setIsLoading(true)
-    try {
-      // Clear all tags from selected assets
-      for (const asset of assets) {
-        await fetch('/api/assets', {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            assetId: asset.id,
-            tags: []
-          }),
-        })
-      }
-
-      toast.success(`Cleared all tags from ${assets.length} file${assets.length !== 1 ? 's' : ''}`)
-      onTagsUpdate()
-      setExistingTags([])
-    } catch (error) {
-      console.error('Error clearing tags:', error)
-      toast.error('Failed to clear tags')
-    } finally {
-      setIsLoading(false)
+  // Files store labels. A label needs exactly one personal tag before it can be edited.
+  const rows = new Map<string, Row>()
+  for (const tag of tags) {
+    const key = labelKey(tag.name)
+    const row = rows.get(key)
+    if (row) row.ambiguous = true
+    else rows.set(key, { name: tag.name, tag, count: 0 })
+  }
+  for (const file of files) {
+    const seen = new Set<string>()
+    for (const name of file.tags ?? []) {
+      const key = labelKey(name)
+      if (seen.has(key)) continue
+      seen.add(key)
+      const row = rows.get(key)
+      if (row) row.count++
+      else rows.set(key, { name, count: 1 })
     }
   }
+  return { rows, outside }
+}
 
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      handleAddTag()
-    }
-  }
+function quantity(count: number) {
+  return `${count} ${count === 1 ? 'file' : 'files'}`
+}
+
+type NewTagProps = Pick<Props, 'busy' | 'onApply' | 'draft' | 'remember'> & {
+  rows: Map<string, Row>
+  outside: Set<string>
+}
+
+function NewTag({ rows, outside, busy, onApply, draft, remember }: NewTagProps) {
+  const [value, setValue] = useState(draft ?? '')
+  const next = createTag.shape.name.safeParse(value)
+  const key = labelKey(value)
+  const error = rows.has(key) ? 'This name already matches a tag or file label. Choose a different name.'
+    : outside.has(key) ? 'This name would also match a file outside your selection. Choose a different name.'
+    : value && !next.success ? 'Enter a name with 1 to 50 characters.' : null
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[500px]">
-        <DialogHeader>
-          <DialogTitle>
-            Manage Tags - {assets.length} file{assets.length !== 1 ? 's' : ''} selected
-          </DialogTitle>
+    <form className="grid min-w-0 gap-2" onSubmit={event => {
+      event.preventDefault()
+      if (!busy && next.success && !error) onApply({ kind: 'create', name: next.data })
+    }}>
+      <Label htmlFor="new-tag">New tag name</Label>
+      <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+        <Input id="new-tag" value={value} required autoComplete="off" disabled={busy}
+          className="min-w-0" aria-invalid={!!error} aria-describedby="tag-help"
+          onChange={event => {
+            setValue(event.target.value)
+            remember?.(event.target.value)
+          }} />
+        <Button type="submit" disabled={busy || !next.success || !!error}>Create and apply</Button>
+      </div>
+      <p id="tag-help" aria-live="polite" className="text-sm text-muted-foreground">
+        {error ?? 'Creates one personal tag for all selected files. Commas stay in the name.'}
+      </p>
+    </form>
+  )
+}
+
+export function TagsModal({ files, allFiles, tags, busy, onClose, onApply, draft, remember }: Props) {
+  const labels = useMemo(() => selectedLabels(files, allFiles, tags), [files, allFiles, tags])
+  const total = files.length
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !busy) onClose() }}>
+      <DialogContent aria-busy={busy}
+        className="max-h-[90dvh] max-w-[min(36rem,calc(100vw-2rem))] overflow-y-auto aria-busy:[&>button]:hidden">
+        <DialogHeader className="pr-6 text-left">
+          <DialogTitle>Manage tags</DialogTitle>
+          <DialogDescription>
+            {labels ? `${quantity(total)} selected. Each action saves one tag change.`
+              : 'Could not verify the files and tags together. Reload your library before editing.'}
+          </DialogDescription>
         </DialogHeader>
-
-        <div className="space-y-4">
-          {/* Current Tags */}
-          <div>
-            <Label className="text-sm font-medium">Current tags on selected files:</Label>
-            <div className="mt-2 min-h-[60px] p-3 border rounded-md bg-muted/50">
-              {existingTags.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {existingTags.map((tag) => (
-                    <Badge key={tag} variant="secondary">
-                      {tag}
-                    </Badge>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">No tags applied</p>
-              )}
-            </div>
-          </div>
-
-          {/* Available Tags */}
-          <div>
-            <Label className="text-sm font-medium">Available tags (click to add):</Label>
-            <div className="mt-2 max-h-32 overflow-y-auto p-3 border rounded-md bg-background">
-              {availableTags.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {availableTags
-                    .filter(tag => !existingTags.includes(tag.name.toLowerCase())) // Only show tags not already applied
-                    .map((tag) => (
-                      <Badge
-                        key={tag.id || tag.name}
-                        variant="outline"
-                        className="cursor-pointer hover:bg-primary hover:text-primary-foreground transition-colors"
-                        onClick={() => handleAddTag(tag.name)}
-                        style={{ backgroundColor: tag.color ? `${tag.color}20` : undefined }}
-                      >
-                        {tag.name}
-                      </Badge>
-                    ))}
-                </div>
-              ) : null}
-              {(availableTags.length === 0 || availableTags.filter(tag => !existingTags.includes(tag.name.toLowerCase())).length === 0) && (
-                <p className="text-sm text-muted-foreground">
-                  {availableTags.length === 0 ? 'No tags available. Create tags in Tag Manager first.' : 'All available tags are already applied'}
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Add New Tag */}
-          <div>
-            <Label htmlFor="new-tag" className="text-sm font-medium">Add new tag:</Label>
-            <div className="mt-2 flex gap-2">
-              <Input
-                id="new-tag"
-                placeholder="Enter tag name..."
-                value={newTag}
-                onChange={(e) => setNewTag(e.target.value)}
-                onKeyPress={handleKeyPress}
-                disabled={isLoading}
-              />
-              <Button
-                onClick={() => handleAddTag()}
-                disabled={!newTag.trim() || isLoading}
-                size="sm"
-              >
-                <Plus className="h-4 w-4 mr-1" />
-                Add
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        <DialogFooter className="flex justify-between">
-          <Button
-            variant="destructive"
-            onClick={handleClearAllTags}
-            disabled={existingTags.length === 0 || isLoading}
-          >
-            <Trash2 className="h-4 w-4 mr-2" />
-            Clear All Tags
-          </Button>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={onClose} disabled={isLoading}>
-              Cancel
-            </Button>
-            <Button onClick={onClose} disabled={isLoading}>
-              Done
-            </Button>
-          </div>
-        </DialogFooter>
+        {busy && <p role="status" className="text-sm">Checking tag changes…</p>}
+        {labels && (
+          <>
+            <NewTag key={files[0].user_id + files.map(file => file.id + file.updated_at).join(',')}
+              {...labels} busy={busy} onApply={onApply} draft={draft} remember={remember} />
+            {labels.rows.size ? (
+              <ul className="min-w-0 divide-y border-t">
+                {Array.from(labels.rows, ([key, { name, tag, ambiguous, count }]) => (
+                  <li key={key} className="flex flex-wrap items-center justify-between gap-2 py-3 last:pb-0">
+                    <div className="min-w-0 flex-1 basis-28 text-sm">
+                      <p className="whitespace-pre-wrap font-medium [overflow-wrap:anywhere]">{name}</p>
+                      <p className="text-muted-foreground">{count} of {quantity(total)}</p>
+                    </div>
+                    {!tag || ambiguous ? (
+                      <p className="text-sm text-muted-foreground">
+                        {ambiguous ? 'Multiple tags match this name.' : 'No verified tag for this label.'}
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {count < total && (
+                          <Button type="button" size="sm" variant="outline" disabled={busy}
+                            aria-label={`Add ${name} to ${quantity(total - count)}`}
+                            onClick={() => onApply({ kind: 'add', id: tag.id, name })}>
+                            Add to {quantity(total - count)}
+                          </Button>
+                        )}
+                        {count > 0 && (
+                          <Button type="button" size="sm" variant="outline" disabled={busy}
+                            aria-label={`Remove ${name} from ${quantity(count)}`}
+                            onClick={() => onApply({ kind: 'remove', id: tag.id, name })}>
+                            Remove from {quantity(count)}
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="text-sm text-muted-foreground">No personal tags yet.</p>}
+          </>
+        )}
       </DialogContent>
     </Dialog>
   )

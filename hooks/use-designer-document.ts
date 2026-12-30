@@ -1,27 +1,26 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback } from "react"
+import { useDesignerHistory } from "./use-designer-history"
+import { placeOriginal, PlacementHold, type ImageDestination } from "@/components/designer/image-placement"
+import type { ArtworkReference } from "@/lib/assets/artwork-reference"
 import { createModuleElement } from "@/components/designer/module-definitions"
 import { createDesignerDocument } from "@/components/designer/designer-templates"
 import {
   canvasSizePx,
   LEGACY_FALLBACK_FORMAT,
+  isMailFormatId,
   remapElements,
   type MailFormatId,
 } from "@/components/designer/mail-spec"
 import type {
   DesignElement,
-  DesignerDocument,
-  DesignerImageAsset,
   DesignerMode,
   DesignerPage,
   Tool,
   WorkspacePanel,
 } from "@/types/designer"
 
-// Owns document + undo/redo history + every element operation. Extracted
-// verbatim from page.tsx (Phase 2 — behavior-preserving) so page.tsx is ≤350
-// LOC; the only change is `markDirty()` replacing the status string.
 export interface UseDesignerDocumentArgs {
   activePage: DesignerPage
   selectedElement: string | null
@@ -49,30 +48,12 @@ export function useDesignerDocument(args: UseDesignerDocumentArgs) {
     setActivePage,
   } = args
 
-  const [documentState, setDocumentState] = useState<DesignerDocument>(() => createDesignerDocument())
-  const [history, setHistory] = useState<DesignerDocument[]>([])
-  const [historyIndex, setHistoryIndex] = useState(0)
+  const journal = useDesignerHistory(markDirty)
+  const { documentState, commitDocument } = journal
 
   const formatId: MailFormatId = documentState.formatId ?? LEGACY_FALLBACK_FORMAT
   const canvasSize = canvasSizePx(formatId, documentState.orientation)
   const activeElements = documentState.pages[activePage]
-
-  const hydrate = useCallback((nextDocument: DesignerDocument) => {
-    setDocumentState(nextDocument)
-    setHistory([nextDocument])
-    setHistoryIndex(0)
-  }, [])
-
-  const commitDocument = useCallback((nextDocument: DesignerDocument) => {
-    setDocumentState(nextDocument)
-    setHistory((currentHistory) => {
-      const nextHistory = currentHistory.slice(0, historyIndex + 1)
-      nextHistory.push(nextDocument)
-      setHistoryIndex(nextHistory.length - 1)
-      return nextHistory
-    })
-    markDirty()
-  }, [historyIndex, markDirty])
 
   const updateElement = useCallback((id: string, updates: Partial<DesignElement>) => {
     const nextElements = activeElements.map((element) => (element.id === id ? ({ ...element, ...updates } as DesignElement) : element))
@@ -102,40 +83,20 @@ export function useDesignerDocument(args: UseDesignerDocumentArgs) {
     setMode("select")
   }, [activeElements, activePage, canvasSize.height, canvasSize.width, commitDocument, documentState, setActivePanel, setActiveTool, setImageReplaceTarget, setMode, setSelectedElement])
 
-  const placeImageElement = useCallback((asset: DesignerImageAsset, position: { x: number; y: number }) => {
-    const nextZ = Math.max(0, ...activeElements.map((element) => element.zIndex)) + 1
-    const imageElement = {
-      ...createModuleElement("image", position, nextZ),
-      src: asset.url, name: asset.name, assetId: asset.id, sourceUrl: asset.sourceUrl,
-    } as DesignElement
-    commitDocument({
-      ...documentState,
-      pages: { ...documentState.pages, [activePage]: [...activeElements, imageElement] },
-      updatedAt: new Date().toISOString(),
-    })
-    setSelectedElement(imageElement.id)
-    setActivePanel("inspector")
-  }, [activeElements, activePage, commitDocument, documentState, setActivePanel, setSelectedElement])
-
-  const insertImage = useCallback((asset: DesignerImageAsset) => {
-    placeImageElement(asset, { x: canvasSize.width / 2 - 130, y: canvasSize.height / 2 - 90 })
-  }, [canvasSize.height, canvasSize.width, placeImageElement])
-
-  // Drop centers the default 260×180 image on the cursor.
-  const dropAsset = useCallback((asset: DesignerImageAsset, position: { x: number; y: number }) => {
-    placeImageElement(asset, { x: position.x - 130, y: position.y - 90 })
-  }, [placeImageElement])
-
-  const applyDesignerImage = useCallback((asset: DesignerImageAsset) => {
-    if (imageReplaceTarget) {
-      updateElement(imageReplaceTarget, { src: asset.url, name: asset.name, assetId: asset.id, sourceUrl: asset.sourceUrl })
-      setSelectedElement(imageReplaceTarget)
-      setImageReplaceTarget(null)
-      setActivePanel("inspector")
-      return
+  const applyDesignerImage = useCallback((ref: ArtworkReference, where: ImageDestination) => {
+    if (where.kind === "replace" && (where.target !== selectedElement || where.target !== imageReplaceTarget)) {
+      throw new PlacementHold("target")
     }
-    insertImage(asset)
-  }, [imageReplaceTarget, insertImage, updateElement, setActivePanel, setImageReplaceTarget, setSelectedElement])
+    const { next, selected } = placeOriginal(documentState, activePage, ref, where)
+    commitDocument(next)
+    setImageReplaceTarget(null)
+    setSelectedElement(selected ?? null)
+    if (selected) {
+      setMode("select")
+      setActivePanel("inspector")
+    }
+  }, [activePage, commitDocument, documentState, imageReplaceTarget, selectedElement,
+    setActivePanel, setImageReplaceTarget, setMode, setSelectedElement])
 
   const duplicateElement = useCallback((id: string) => {
     const source = activeElements.find((element) => element.id === id)
@@ -188,36 +149,21 @@ export function useDesignerDocument(args: UseDesignerDocumentArgs) {
     reorderLayers(reordered.map((element) => element.id))
   }, [activeElements, reorderLayers])
 
-  const handleUndo = useCallback(() => {
-    if (historyIndex <= 0) return
-    const nextIndex = historyIndex - 1
-    setHistoryIndex(nextIndex)
-    setDocumentState(history[nextIndex])
-    markDirty()
-  }, [history, historyIndex, markDirty])
-
-  const handleRedo = useCallback(() => {
-    if (historyIndex >= history.length - 1) return
-    const nextIndex = historyIndex + 1
-    setHistoryIndex(nextIndex)
-    setDocumentState(history[nextIndex])
-    markDirty()
-  }, [history, historyIndex, markDirty])
-
   const handleTemplateChange = useCallback((templateId: string) => {
-    const nextDocument = { ...createDesignerDocument(templateId), orientation: documentState.orientation }
-    commitDocument(nextDocument)
+    const copy = createDesignerDocument(templateId, { formatId, orientation: documentState.orientation })
+    commitDocument(copy, true)
     setActivePage("front")
     setSelectedElement(null)
-  }, [commitDocument, documentState.orientation, setActivePage, setSelectedElement])
+    setImageReplaceTarget(null)
+  }, [commitDocument, formatId, documentState.orientation, setActivePage, setSelectedElement, setImageReplaceTarget])
 
-  const setFormat = useCallback((nextFormatId: MailFormatId) => {
-    if (nextFormatId === formatId) return
+  const setGeometry = useCallback((nextFormatId: MailFormatId, orientation: 'portrait' | 'landscape') => {
+    if (!isMailFormatId(nextFormatId) || (nextFormatId === formatId && orientation === documentState.orientation)) return
     const from = canvasSizePx(formatId, documentState.orientation)
-    const to = canvasSizePx(nextFormatId, documentState.orientation)
+    const to = canvasSizePx(nextFormatId, orientation)
     commitDocument({
       ...documentState,
-      formatId: nextFormatId,
+      formatId: nextFormatId, orientation,
       pages: {
         front: remapElements([...documentState.pages.front], from, to),
         back: remapElements([...documentState.pages.back], from, to),
@@ -227,27 +173,19 @@ export function useDesignerDocument(args: UseDesignerDocumentArgs) {
   }, [commitDocument, documentState, formatId])
 
   return {
-    documentState,
-    setDocumentState,
-    history,
-    historyIndex,
+    ...journal,
     formatId,
     canvasSize,
     activeElements,
-    hydrate,
-    setFormat,
-    commitDocument,
+    setFormat: (format: MailFormatId) => setGeometry(format, documentState.orientation),
+    toggleOrientation: () => setGeometry(formatId, documentState.orientation === "portrait" ? "landscape" : "portrait"),
     updateElement,
     addElement,
-    insertImage,
-    dropAsset,
     applyDesignerImage,
     duplicateElement,
     deleteElement,
     reorderLayers,
     moveLayer,
-    handleUndo,
-    handleRedo,
     handleTemplateChange,
   }
 }

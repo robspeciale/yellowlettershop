@@ -55,6 +55,9 @@ function button(href: string, label: string): string {
   return `<a href="${esc(safeUrl(href))}" style="display:inline-block;background:#f59e0b;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-weight:bold;margin:16px 0;">${esc(label)}</a>`
 }
 
+const paymentRule = 'We can charge your card only after you approve the proof.'
+const releaseRule = 'Printing and mailing require a separate release from Yellow Letter Shop.'
+
 export function orderConfirmationEmail(p: {
   orderId: string
   shortId: string
@@ -62,31 +65,33 @@ export function orderConfirmationEmail(p: {
   recordCount: number
   appUrl: string
 }): EmailContent {
-  const orderUrl = `${p.appUrl}/orders/${p.orderId}`
+  const orderUrl = safeUrl(`${p.appUrl}/orders/${p.orderId}`)
+  const amount = '$' + p.total.toFixed(2)
   return {
-    subject: `Order #${p.shortId} received — your letters are in motion`,
+    subject: `Order #${p.shortId} received`,
     html: layout(
-      'Your order is in',
-      `<p>We've received order <strong>#${p.shortId}</strong> for <strong>${p.recordCount.toLocaleString()}</strong> mail pieces.</p>
-       <p>Total authorized: <strong>$${p.total.toFixed(2)}</strong> — your card will not be charged until you approve the proof.</p>
-       <p>We're preparing your print-accurate proof now and will email you the moment it's ready.</p>
-       ${button(orderUrl, 'Track your order')}`
+      'Order received',
+      `<p>We received order <strong>#${esc(p.shortId)}</strong> for <strong>${p.recordCount.toLocaleString()}</strong> mail pieces.</p>
+       <p>Your card issuer authorized a temporary hold of <strong>${amount}</strong>. ${paymentRule}</p>
+       <p>Check your order page for your proof and current status.</p>
+       ${button(orderUrl, 'View order status')}`
     ),
-    text: `Order #${p.shortId} received for ${p.recordCount} mail pieces. Total authorized: $${p.total.toFixed(2)}. Your card is not charged until you approve the proof. Track it: ${orderUrl}`,
+    text: `Order #${p.shortId} received for ${p.recordCount} mail pieces. Your card issuer authorized a temporary hold of ${amount}. ${paymentRule}\nCheck your order status at ${orderUrl}`,
   }
 }
 
 export function proofReadyEmail(p: { orderId: string; shortId: string; appUrl: string }): EmailContent {
-  const orderUrl = `${p.appUrl}/orders/${p.orderId}`
+  const orderUrl = safeUrl(`${p.appUrl}/orders/${p.orderId}`)
+  const review = 'Review the proof and check the approval deadline on your order page. Approve only if the details are correct.'
   return {
     subject: `Your proof for order #${p.shortId} is ready to review`,
     html: layout(
       'Your proof is ready',
-      `<p>The print-accurate proof for order <strong>#${p.shortId}</strong> is ready.</p>
-       <p>Nothing prints — and your card isn't charged — until you approve it.</p>
+      `<p>The proof for order <strong>#${esc(p.shortId)}</strong> is ready. ${review}</p>
+       <p>${paymentRule} ${releaseRule}</p>
        ${button(orderUrl, 'Review your proof')}`
     ),
-    text: `Your proof for order #${p.shortId} is ready. Review and approve it: ${orderUrl}`,
+    text: `Your proof for order #${p.shortId} is ready. ${review}\n${paymentRule} ${releaseRule}\n${orderUrl}`,
   }
 }
 
@@ -96,16 +101,17 @@ export function paymentCapturedEmail(p: {
   total: number
   appUrl: string
 }): EmailContent {
-  const orderUrl = `${p.appUrl}/orders/${p.orderId}`
+  const orderUrl = safeUrl(`${p.appUrl}/orders/${p.orderId}`)
+  const amount = '$' + p.total.toFixed(2)
   return {
-    subject: `Payment received — order #${p.shortId} is moving to production`,
+    subject: `Payment received for order #${p.shortId}`,
     html: layout(
       'Payment received',
-      `<p>You approved the proof for order <strong>#${p.shortId}</strong>, and we've captured your payment of <strong>$${p.total.toFixed(2)}</strong>.</p>
-       <p>Your mail pieces are headed to production. We'll keep your order page updated at every step.</p>
+      `<p>You approved the proof for order <strong>#${esc(p.shortId)}</strong>. We captured your payment of <strong>${amount}</strong>.</p>
+       <p>${releaseRule}</p>
        ${button(orderUrl, 'View order status')}`
     ),
-    text: `Payment of $${p.total.toFixed(2)} captured for order #${p.shortId}. It's moving to production. Status: ${orderUrl}`,
+    text: `You approved the proof for order #${p.shortId}. We captured your payment of ${amount}. ${releaseRule}\nView order status at ${orderUrl}`,
   }
 }
 
@@ -116,13 +122,13 @@ function prettyLabel(value: string | null): string {
 }
 
 /**
- * Sent to the print vendor when an order is handed off. Carries the two signed
- * artifacts (approved proof + recipient CSV) plus the specs needed to run it.
- * Vendor-supplied values are escaped — this goes out from our trusted domain.
+ * The files and customer approval support proof preparation only. A production
+ * release is a separate, revision-specific decision outside this handoff.
  */
 export function vendorDispatchEmail(p: {
   shortId: string
   vendorName: string
+  printerInstructions: string
   recordCount: number
   mailClass: string | null
   postageType: string | null
@@ -130,25 +136,40 @@ export function vendorDispatchEmail(p: {
   csvUrl: string
 }): EmailContent {
   const vendor = esc(p.vendorName)
+  if (!p.printerInstructions?.trim()) throw new Error('Missing approved printer instructions')
+  const title = 'Production hold — proof only'
+  const hold = 'Do not print or mail. Keep this job on hold until Yellow Letter Shop sends a separate explicit written release for this order and proof revision.'
+  const request = 'Please prepare a proof for our review using the supplied files and specifications.'
+  const reference = 'The customer approved the supplied proof and we captured the payment. Neither action authorizes production.'
+  const followUp = 'These links expire in 7 days. If we later release this job, reply with tracking after shipment.'
   return {
-    subject: `New print job — order #${p.shortId} (${p.recordCount.toLocaleString()} pieces)`,
+    subject: `${title} #${p.shortId} — Do not print or mail without a separate explicit written release (${p.recordCount.toLocaleString()} pieces)`,
     html: layout(
-      `New print job: #${p.shortId}`,
-      `<p>Hi ${vendor},</p>
-       <p>A new mail job is ready for production.</p>
+      `${title} #${esc(p.shortId)}`,
+      `<p><strong>${hold}</strong></p>
+       <p>Hi ${vendor},</p>
+       <p>${request}</p>
+       <p>${reference}</p>
+       <p>Print specifications for the proof</p>
+       <p>${esc(p.printerInstructions).replace(/\r?\n/g, '<br>')}</p>
        <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;">
          <tr><td style="padding:6px 0;color:#666;">Order</td><td style="padding:6px 0;"><strong>#${esc(p.shortId)}</strong></td></tr>
          <tr><td style="padding:6px 0;color:#666;">Quantity</td><td style="padding:6px 0;"><strong>${p.recordCount.toLocaleString()}</strong> pieces</td></tr>
-         <tr><td style="padding:6px 0;color:#666;">Mail class</td><td style="padding:6px 0;">${esc(prettyLabel(p.mailClass))}</td></tr>
+         <tr><td style="padding:6px 0;color:#666;">Mailing service</td><td style="padding:6px 0;">${esc(prettyLabel(p.mailClass))}</td></tr>
          <tr><td style="padding:6px 0;color:#666;">Postage</td><td style="padding:6px 0;">${esc(prettyLabel(p.postageType))}</td></tr>
        </table>
-       <p>The customer has approved this proof and payment is captured.</p>
-       ${button(p.proofUrl, 'Download approved proof')}
+       ${button(p.proofUrl, 'Download customer-approved proof')}
        <br>
        ${button(p.csvUrl, 'Download recipient list')}
-       <p style="color:#666;font-size:13px;">These links expire in 7 days. Reply to this email with tracking once the job ships.</p>`
+       <p style="color:#666;font-size:13px;">${followUp}</p>`
     ),
-    text: `New print job — order #${p.shortId}: ${p.recordCount} pieces, ${prettyLabel(p.mailClass)}, ${prettyLabel(p.postageType)}. Approved proof: ${safeUrl(p.proofUrl)} Recipient list: ${safeUrl(p.csvUrl)} (links expire in 7 days).`,
+    text: [
+      `${title} #${p.shortId}`, hold, request, reference,
+      `${p.recordCount} pieces, ${prettyLabel(p.mailClass)}, ${prettyLabel(p.postageType)}.`,
+      'Print specifications for the proof', p.printerInstructions,
+      `Customer-approved proof\n${safeUrl(p.proofUrl)}`,
+      `Recipient list\n${safeUrl(p.csvUrl)}`, followUp,
+    ].join('\n\n'),
   }
 }
 

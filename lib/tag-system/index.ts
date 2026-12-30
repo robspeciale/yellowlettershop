@@ -4,6 +4,7 @@
 // Comprehensive utilities for working with the enhanced tag system
 
 import { Tag, TagCategory, RecordTag, TagCategoryConfig } from '@/types/supabase';
+import { blockListChange } from '@/lib/mailing-lists/list-recovery'
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 // =================================================================================
@@ -150,7 +151,7 @@ export async function createTag(tagData: {
   teamId?: string;
   parentTagId?: string;
   sortOrder?: number;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }): Promise<Tag | null> {
   const supabase = await createSupabaseServerClient();
 
@@ -191,7 +192,7 @@ export async function createSystemTag(tagData: {
   category: TagCategory;
   color?: string;
   sortOrder?: number;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }): Promise<Tag | null> {
   const supabase = await createSupabaseServerClient();
 
@@ -227,63 +228,16 @@ export async function createSystemTag(tagData: {
 // Record Tag Functions
 // =================================================================================
 
-/**
- * Assign a tag to a record
- */
-export async function assignTagToRecord(
+// The baseline has list tags only. Do not mutate recipients through an unverified tag store.
+export const assignTagToRecord: (
   recordId: string,
   tagId: string,
   tagValue?: string,
   assignedBy?: string,
-  metadata?: Record<string, any>
-): Promise<RecordTag | null> {
-  const supabase = await createSupabaseServerClient();
+  metadata?: Record<string, unknown>
+) => Promise<RecordTag | null> = blockListChange
 
-  const insertData = {
-    record_id: recordId,
-    tag_id: tagId,
-    tag_value: tagValue,
-    assigned_by: assignedBy,
-    metadata: metadata || {},
-  };
-
-  const { data, error } = await supabase
-    .from('record_tags')
-    .insert([insertData])
-    .select(`
-      *,
-      tag:tags(*),
-      record:mailing_list_records(*)
-    `)
-    .single();
-
-  if (error) {
-    console.error('Error assigning tag to record:', error);
-    return null;
-  }
-
-  return data;
-}
-
-/**
- * Remove a tag from a record
- */
-export async function removeTagFromRecord(recordId: string, tagId: string): Promise<boolean> {
-  const supabase = await createSupabaseServerClient();
-
-  const { error } = await supabase
-    .from('record_tags')
-    .delete()
-    .eq('record_id', recordId)
-    .eq('tag_id', tagId);
-
-  if (error) {
-    console.error('Error removing tag from record:', error);
-    return false;
-  }
-
-  return true;
-}
+export const removeTagFromRecord: (recordId: string, tagId: string) => Promise<boolean> = blockListChange
 
 /**
  * Get all tags for a record
@@ -310,114 +264,29 @@ export async function getRecordTags(recordId: string): Promise<RecordTag[]> {
   return data || [];
 }
 
-/**
- * Update a record tag value
- */
-export async function updateRecordTagValue(
+export const updateRecordTagValue: (
   recordId: string,
   tagId: string,
   newValue: string,
-  metadata?: Record<string, any>
-): Promise<boolean> {
-  const supabase = await createSupabaseServerClient();
-
-  const updateData: any = { tag_value: newValue };
-  if (metadata) {
-    updateData.metadata = metadata;
-  }
-
-  const { error } = await supabase
-    .from('record_tags')
-    .update(updateData)
-    .eq('record_id', recordId)
-    .eq('tag_id', tagId);
-
-  if (error) {
-    console.error('Error updating record tag value:', error);
-    return false;
-  }
-
-  return true;
-}
+  metadata?: Record<string, unknown>
+) => Promise<boolean> = blockListChange
 
 // =================================================================================
 // System Tag Management
 // =================================================================================
 
-/**
- * Ensure required system tags are assigned to a record
- */
-export async function ensureRequiredTagsForRecord(
+export const ensureRequiredTagsForRecord: (
   recordId: string,
   listName: string,
   assignedBy?: string
-): Promise<boolean> {
-  try {
-    // Get the List Name system tag
-    const listNameTag = await getSystemTagByName(SYSTEM_TAG_NAMES.LIST_NAME);
-    if (!listNameTag) {
-      console.error('List Name system tag not found');
-      return false;
-    }
+) => Promise<boolean> = blockListChange
 
-    // Assign or update the List Name tag
-    const supabase = await createSupabaseServerClient();
-    
-    const { error } = await supabase
-      .from('record_tags')
-      .upsert({
-        record_id: recordId,
-        tag_id: listNameTag.id,
-        tag_value: listName,
-        assigned_by: assignedBy,
-      }, {
-        onConflict: 'record_id,tag_id'
-      });
-
-    if (error) {
-      console.error('Error ensuring required tags:', error);
-      return false;
-    }
-
-    return true;
-  } catch (error) {
-    console.error('Error in ensureRequiredTagsForRecord:', error);
-    return false;
-  }
-}
-
-/**
- * Bulk assign tags to multiple records
- */
-export async function bulkAssignTagToRecords(
+export const bulkAssignTagToRecords: (
   recordIds: string[],
   tagId: string,
   tagValue?: string,
   assignedBy?: string
-): Promise<boolean> {
-  const supabase = await createSupabaseServerClient();
-
-  const insertData = recordIds.map(recordId => ({
-    record_id: recordId,
-    tag_id: tagId,
-    tag_value: tagValue,
-    assigned_by: assignedBy,
-    metadata: {},
-  }));
-
-  const { error } = await supabase
-    .from('record_tags')
-    .upsert(insertData, {
-      onConflict: 'record_id,tag_id'
-    });
-
-  if (error) {
-    console.error('Error bulk assigning tags:', error);
-    return false;
-  }
-
-  return true;
-}
+) => Promise<boolean> = blockListChange
 
 // =================================================================================
 // Tag Analytics

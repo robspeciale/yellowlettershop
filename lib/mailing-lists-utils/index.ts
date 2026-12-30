@@ -1,13 +1,42 @@
-import type {
-  AdvancedSearchCriteria,
-  UIMailingList,
-  SupabaseListWithJoins,
-} from './types';
-import { mapSupabaseListsToUI } from './mappers';
-import { applyAdvancedBooleanFilters } from './filters';
-import { seededSample } from './utils';
+import type { AdvancedSearchCriteria, UIMailingList, SupabaseListWithJoins } from './types'
+import { mapSupabaseListsToUI } from './mappers'
+import { applyAdvancedBooleanFilters, filterProblem } from './filters'
+import { creationWindow, listTime } from './dates'
+import { seededSample } from './utils'
 
-// --------- Public API ---------
+const names = new Intl.Collator('en-US', { sensitivity: 'base', numeric: true })
+const byId = (a: { id: string }, b: { id: string }) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+
+function value(item: UIMailingList, column: string): string | number | null {
+  switch (column) {
+    case 'id': return item.id
+    case 'name': return item.name
+    case 'createdBy': return item.createdBy || null
+    case 'modifiedBy': return item.modifiedBy || null
+    case 'record_count':
+    case 'recordCount': return item.recordCount
+    case 'created_at':
+    case 'createdAt': return listTime(item.createdAt)
+    case 'updated_at':
+    case 'modifiedDate': return listTime(item.modifiedDate)
+    default: throw Error('Unsupported list sort')
+  }
+}
+
+function sortLists(lists: UIMailingList[], sort: { column: string; direction: 'asc' | 'desc' }) {
+  const multiplier = sort.direction === 'asc' ? 1 : -1
+  // Parse each timestamp once. Missing dates remain last in both directions.
+  return lists.map(item => ({ item, field: value(item, sort.column) })).sort((a, b) => {
+    if (a.field === null || b.field === null) {
+      if (a.field === b.field) return byId(a.item, b.item)
+      return a.field === null ? 1 : -1
+    }
+    const order = typeof a.field === 'string' && typeof b.field === 'string'
+      ? names.compare(a.field, b.field) : a.field < b.field ? -1 : a.field > b.field ? 1 : 0
+    return order * multiplier || byId(a.item, b.item)
+  }).map(entry => entry.item)
+}
+
 export function filterSortPaginateLists(
   rawLists: SupabaseListWithJoins[] | undefined,
   opts: {
@@ -20,108 +49,36 @@ export function filterSortPaginateLists(
     seed?: string;
   }
 ): { items: UIMailingList[]; total: number } {
-  const lists = [...(rawLists || [])];
-  const quickFilter = opts.quickFilter ?? 'all';
-  const searchQuery = (opts.searchQuery ?? '').trim().toLowerCase();
-  const page = Math.max(1, opts.page ?? 1);
-  const pageSize = Math.max(1, opts.pageSize ?? 10);
-  const criteria = opts.criteria;
-  let appliedTop = false;
-
-  // 1. Quick filter
-  let filtered = lists.filter((list) => {
-    if (quickFilter === 'last_7_days') {
-      const sevenDaysAgo = new Date();
-      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-      return new Date(list.created_at ?? 0) >= sevenDaysAgo;
+  const { criteria, quickFilter = 'all' } = opts
+  if (criteria && filterProblem(criteria)) return { items: [], total: 0 }
+  const query = (opts.searchQuery ?? '').trim().normalize('NFC').toLowerCase()
+  const recent = quickFilter === 'last_7_days' ? creationWindow('last-7-days', new Date()) : null
+  let filtered = (rawLists ?? []).filter(list => {
+    if (recent) {
+      const time = listTime(list.created_at)
+      if (time === null || time < recent.start || time >= recent.end) return false
     }
-    if (quickFilter === 'used_in_campaign') {
-      const campaigns = list.campaigns;
-      return Array.isArray(campaigns) && campaigns.length > 0;
-    }
-    return true;
-  });
+    if (quickFilter === 'used_in_campaign' && !list.campaigns?.length) return false
+    if (query && !list.name.normalize('NFC').toLowerCase().includes(query)) return false
+    return !criteria || applyAdvancedBooleanFilters(list, criteria)
+  })
 
-  // 2. Search query (name)
-  if (searchQuery) {
-    filtered = filtered.filter((l) =>
-      l.name?.toLowerCase().includes(searchQuery)
-    );
+  // Select whole lists before display sorting and paging. IDs make ties and
+  // seeded samples independent of the order in which pages were received.
+  const limit = criteria?.recordCountFilter
+  if (limit?.type === 'top') {
+    filtered.sort((a, b) => (b.record_count ?? 0) - (a.record_count ?? 0) || byId(a, b))
+    filtered = filtered.slice(0, limit.count)
+  } else if (limit?.type === 'random') {
+    filtered = seededSample(filtered.sort(byId), limit.count ?? 0, opts.seed ?? 'yls.lists.sample.v1')
   }
-
-  // 3. Advanced boolean filters
-  if (criteria) {
-    filtered = filtered.filter((l) => applyAdvancedBooleanFilters(l, criteria));
-
-    // 3b. Top/Random after boolean filters
-    if (
-      criteria.recordCountFilter &&
-      (criteria.recordCountFilter.type === 'top' ||
-        criteria.recordCountFilter.type === 'random')
-    ) {
-      const count = Math.max(0, Number(criteria.recordCountFilter.count) || 0);
-      if (count > 0) {
-        if (criteria.recordCountFilter.type === 'top') {
-          filtered = [...filtered]
-            .sort((a, b) => (b.record_count ?? 0) - (a.record_count ?? 0))
-            .slice(0, count);
-          appliedTop = true;
-        } else {
-          const seed =
-            opts.seed ?? JSON.stringify({ criteria, quickFilter, searchQuery });
-          filtered = seededSample(filtered, count, seed);
-        }
-      } else {
-        filtered = [];
-      }
-    }
-  }
-
-  // 4. Map to UI shape BEFORE sorting and pagination
-  const mapped = mapSupabaseListsToUI(filtered);
-
-  // 5. Sorting by camelCase keys
-  const effectiveSort =
-    opts.sortBy ??
-    (appliedTop
-      ? { column: 'recordCount', direction: 'desc' as const }
-      : { column: 'createdAt', direction: 'desc' as const });
-  const column =
-    effectiveSort.column === 'created_at' ? 'createdAt' : effectiveSort.column; // back-compat
-  const direction = effectiveSort.direction;
-
-  const valueOf = (item: UIMailingList) => {
-    switch (column) {
-      case 'id':
-      case 'name':
-      case 'createdBy':
-      case 'modifiedBy':
-        return (item as any)[column] ?? '';
-      case 'recordCount':
-        return item.recordCount ?? 0;
-      case 'createdAt':
-      case 'modifiedDate':
-        return new Date((item as any)[column] ?? 0).getTime();
-      default:
-        return (item as any)[column];
-    }
-  };
-
-  const sorted = [...mapped].sort((a, b) => {
-    const av = valueOf(a);
-    const bv = valueOf(b);
-    if (av == null) return 1;
-    if (bv == null) return -1;
-    if (av < bv) return direction === 'asc' ? -1 : 1;
-    if (av > bv) return direction === 'asc' ? 1 : -1;
-    return 0;
-  });
-
-  // 6. Pagination
-  const total = sorted.length;
-  const start = (page - 1) * pageSize;
-  const items = sorted.slice(start, start + pageSize);
-  return { items, total };
+  const sorted = sortLists(mapSupabaseListsToUI(filtered), opts.sortBy ?? {
+    column: limit?.type === 'top' ? 'recordCount' : 'createdAt', direction: 'desc',
+  })
+  const page = Math.max(1, opts.page ?? 1)
+  const pageSize = Math.max(1, opts.pageSize ?? 10)
+  const start = (page - 1) * pageSize
+  return { items: sorted.slice(start, start + pageSize), total: sorted.length }
 }
 
 // Re-export types and utilities for external use

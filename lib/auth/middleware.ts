@@ -26,22 +26,20 @@ export interface AuthMiddlewareOptions {
  */
 export async function getAuthenticatedUser(request: NextRequest): Promise<User | null> {
   try {
-    // 1. Bearer token (programmatic / mobile clients)
+    // Never switch to the browser account when an explicit credential fails.
     const authorization = request.headers.get('authorization');
-    if (authorization?.startsWith('Bearer ')) {
-      const token = authorization.substring(7);
-      const supabase = createServiceClient();
-      const { data: { user }, error } = await supabase.auth.getUser(token);
-      if (!error && user) return user;
+    if (authorization !== null) {
+      const match = /^Bearer +([a-z0-9._~+/-]+=*)$/i.exec(authorization);
+      if (!match) return null;
+      const { data, error } = await createServiceClient().auth.getUser(match[1]);
+      return error ? null : data.user ?? null;
     }
 
-    // 2. Cookie-based session (browser fetches from the app itself).
-    // Without this, every same-origin fetch() to a withAuth route 401s.
     const cookieClient = await createCookieClient();
-    const { data: { user } } = await cookieClient.auth.getUser();
-    return user ?? null;
-  } catch (error) {
-    console.error('Authentication error:', error);
+    const { data, error } = await cookieClient.auth.getUser();
+    return error ? null : data.user ?? null;
+  } catch {
+    console.error('Authentication check failed');
     return null;
   }
 }

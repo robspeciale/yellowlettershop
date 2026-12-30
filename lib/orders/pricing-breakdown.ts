@@ -9,6 +9,7 @@ import type { PricingBreakdown } from '@/types/orders'
 export function toPricingBreakdown(result: PricingResult): PricingBreakdown {
   const discount = result.discount ?? 0
   const tier = result.breakdown.volumeDiscount
+  const range = tier && (tier.maximum === undefined ? `${tier.tier}+` : `${tier.tier}–${tier.maximum}`)
 
   return {
     basePrice: result.printing,
@@ -18,7 +19,7 @@ export function toPricingBreakdown(result: PricingResult): PricingBreakdown {
             {
               id: 'volume_discount',
               name: tier
-                ? `Volume discount (${tier.percentage}% at ${tier.tier}+)`
+                ? `Volume discount (${tier.percentage}% at ${range})`
                 : 'Volume discount',
               description: 'Automatic discount applied to printing at volume',
               unitPrice: -discount,

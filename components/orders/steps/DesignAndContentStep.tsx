@@ -1,12 +1,12 @@
 "use client"
 
+import { hasSavedArtwork, hasSavedSender } from '@/lib/orders/wizard-state'
 import React, { useState } from 'react'
 import { OrderStepProps, StepValidation } from '@/types/orders'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Palette, User, AlertCircle, CheckCircle, ArrowRight } from 'lucide-react'
+import { Palette, AlertCircle, CheckCircle, ArrowRight } from 'lucide-react'
 import { useOrderWorkflow } from '../OrderProvider'
 import { ContactCardsStep } from './ContactCardsStep'
 import { DesignCustomizerStep } from './DesignCustomizerStep'
@@ -24,8 +24,10 @@ const noopValidation: StepValidation = {
 }
 
 export function DesignAndContentStep({ orderState }: OrderStepProps) {
-  const { updateOrderState, nextStep, previousStep, saveDraft } = useOrderWorkflow()
-  const [activeTab, setActiveTab] = useState<'contact' | 'design'>('contact')
+  const { updateOrderState, nextStep, previousStep, saveDraft, senders } = useOrderWorkflow()
+  const hasDesign = hasSavedArtwork(orderState)
+  const hasContactCard = senders.ready && hasSavedSender(orderState)
+  const [activeTab, setActiveTab] = useState<'contact' | 'design'>(hasDesign && hasSavedSender(orderState) ? 'design' : 'contact')
 
   const childStepProps = {
     onUpdateState: updateOrderState,
@@ -34,19 +36,6 @@ export function DesignAndContentStep({ orderState }: OrderStepProps) {
     onSaveDraft: () => { void saveDraft() },
     validation: noopValidation,
   }
-
-  // Check completion status
-  const hasContactCard = Boolean(
-    orderState.designAndContent?.contactCard ||
-    orderState.contactCard
-  )
-
-  const hasDesign = Boolean(
-    orderState.designAndContent?.design ||
-    orderState.design
-  )
-
-  // No auto-advancement - let user control tab navigation
 
   const canProceed = hasContactCard && hasDesign
 
@@ -70,7 +59,7 @@ export function DesignAndContentStep({ orderState }: OrderStepProps) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as 'contact' | 'design')}>
+          <Tabs value={hasContactCard ? activeTab : 'contact'} onValueChange={(value) => setActiveTab(value as 'contact' | 'design')}>
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="contact" className="flex items-center space-x-2">
                 {hasContactCard ? (
@@ -99,6 +88,7 @@ export function DesignAndContentStep({ orderState }: OrderStepProps) {
                   contactCard: orderState.designAndContent?.contactCard || orderState.contactCard
                 }}
                 {...childStepProps}
+                onNext={() => setActiveTab('design')}
               />
             </TabsContent>
 
@@ -111,6 +101,7 @@ export function DesignAndContentStep({ orderState }: OrderStepProps) {
                     contactCard: orderState.designAndContent?.contactCard || orderState.contactCard
                   }}
                   {...childStepProps}
+                  onBack={() => setActiveTab('contact')}
                 />
               ) : (
                 <Alert>
@@ -137,7 +128,7 @@ export function DesignAndContentStep({ orderState }: OrderStepProps) {
                   <div className="w-5 h-5 border-2 border-gray-300 rounded-full" />
                 )}
                 <span className={`text-sm ${hasContactCard ? 'text-green-700' : 'text-gray-600'}`}>
-                  Contact Information Selected
+                  {hasContactCard ? 'Sender selected' : 'Select a sender'}
                 </span>
               </div>
               <ArrowRight className="w-4 h-4 text-gray-400" />
@@ -148,13 +139,13 @@ export function DesignAndContentStep({ orderState }: OrderStepProps) {
                   <div className="w-5 h-5 border-2 border-gray-300 rounded-full" />
                 )}
                 <span className={`text-sm ${hasDesign ? 'text-green-700' : 'text-gray-600'}`}>
-                  Design Customized
+                  {hasDesign ? 'Design saved' : 'Save a design'}
                 </span>
               </div>
             </div>
             {canProceed && (
               <div className="text-sm text-green-700 font-medium">
-                Design ready!
+                Ready for options
               </div>
             )}
           </div>
@@ -174,10 +165,10 @@ export function DesignAndContentStep({ orderState }: OrderStepProps) {
               </div>
               <div>
                 <p className="text-sm font-medium text-green-800">
-                  Mail piece design complete
+                  Saved design and sender
                 </p>
                 <p className="text-xs text-green-600">
-                  Contact card and design customization finished
+                  Check the return address again on your proof.
                 </p>
               </div>
             </div>

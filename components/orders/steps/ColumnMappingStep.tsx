@@ -1,191 +1,92 @@
 "use client"
 
-import React from 'react'
-import { OrderStepProps } from '@/types/orders'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { FileText, AlertCircle, CheckCircle, Upload } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import type { OrderStepProps } from '@/types/orders'
 import { useOrderWorkflow } from '../OrderProvider'
 import { ColumnMappingPage } from '@/components/shared/column-mapping/ColumnMappingPage'
-import type { ColumnMappingData, YLSField } from '@/components/shared/column-mapping'
-import { YLS_FIELDS } from '@/components/shared/column-mapping'
-import type { ListDataSelection } from '@/types/orders'
-import { persistUploadedList } from '@/lib/orders/persist-upload'
+import { REQUIRED_FIELDS, OPTIONAL_FIELDS, type ColumnMappingData } from '@/components/shared/column-mapping/types'
+import { useDraftSession } from '../private-draft-session'
+import { persistUploadedList, UploadConflict } from '@/lib/orders/persist-upload'
+import { Button } from '@/components/ui/button'
 
-export function ColumnMappingStep({ orderState }: OrderStepProps) {
-  const { updateOrderState, nextStep, previousStep } = useOrderWorkflow()
-  const listData: ListDataSelection = orderState.listData ?? { useMailingData: false }
+export function ColumnMappingStep({ orderState }: Pick<OrderStepProps, 'orderState'>) {
+  const session = useDraftSession()
+  const { updateOrderState, previousStep } = useOrderWorkflow()
+  const list = orderState.dataAndMapping?.listData ?? orderState.listData
+  const mapping = orderState.dataAndMapping?.columnMapping ?? orderState.columnMapping
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const request = useRef<AbortController | null>(null)
+  useEffect(() => {
+    setSaving(false)
+    setError('')
+    return () => request.current?.abort()
+  }, [list?.uploadedFile])
 
-  const handleMappingComplete = (mappingData: ColumnMappingData) => {
-    updateOrderState({
-      columnMapping: mappingData
-    })
-
-    // For uploaded files, persist the full list to mailing_list_records so
-    // validation + fulfillment run on real DB records. The mapping (with its
-    // previewData) is kept intact as the fallback, so a persist failure never
-    // breaks the existing happy path — we only *add* the resolved list id.
-    const file = orderState.listData?.uploadedFile
-    if (file) {
-      void persistUploadedList(file, mappingData.mappedFields)
-        .then((result) => {
-          if (!result) return
-          const baseList = orderState.listData ?? { useMailingData: true }
-          updateOrderState({
-            listData: {
-              ...baseList,
-              selectedListId: result.mailingListId,
-              dataSource: 'mlm_select',
-            },
-          })
-        })
-        .catch((err) => {
-          console.warn('Order upload persistence failed; using previewData fallback:', err)
-        })
-    }
-    // Don't auto-advance - let user click Continue button to proceed
-  }
-
-  const getDataSource = () => {
-    if (listData.uploadedFile) {
-      return {
-        type: 'file' as const,
-        file: listData.uploadedFile
-      }
-    } else if (listData.selectedListId) {
-      return {
-        type: 'list' as const,
-        listId: listData.selectedListId
-      }
-    } else if (listData.manualRecords) {
-      return {
-        type: 'manual' as const,
-        records: listData.manualRecords
-      }
-    }
-    return null
-  }
-
-  // Auto-create mapping for manual entries (but don't mark as complete to avoid auto-advancement)
-  React.useEffect(() => {
-    const dataSource = getDataSource()
-    if (dataSource?.type === 'manual' && !orderState.columnMapping) {
-      // Create automatic mapping for manual entries
-      const mappedFields: Record<string, string | null> = {
-        'first_name': 'first_name',
-        'last_name': 'last_name',
-        'address': 'address_line_1',
-        'city': 'city',
-        'state': 'state',
-        'zip_code': 'zip_code',
-        'email': 'email'
-      }
-      const autoMapping: ColumnMappingData = {
-        sourceColumns: Object.keys(mappedFields),
-        mappedFields,
-        previewData: dataSource.records,
-        requiredFields: YLS_FIELDS.filter((f: YLSField) => f.required).map((f: YLSField) => f.key),
-        optionalFields: YLS_FIELDS.filter((f: YLSField) => !f.required).map((f: YLSField) => f.key),
-        isComplete: false, // Don't auto-complete to prevent auto-advancement
-        recordCount: dataSource.records.length
+  if (!list) return null
+  const save = async (data: ColumnMappingData) => {
+    if (request.current && !request.current.signal.aborted) return
+    const controller = new AbortController()
+    request.current = controller
+    setSaving(true)
+    setError('')
+    try {
+      const uploaded = list.uploadedFile
+        ? await persistUploadedList(list.uploadedFile, data.mappedFields, undefined, controller.signal, session.request)
+        : null
+      if (controller.signal.aborted || session.signal.aborted) return
+      const listData = uploaded ? {
+        useMailingData: true, source: 'existing', dataSource: 'mlm_select' as const,
+        selectedListId: uploaded.mailingListId, totalRecords: uploaded.recordCount,
+      } : list
+      const columnMapping = {
+        ...data, isComplete: true, recordCount: listData.totalRecords ?? list.manualRecords?.length,
+        previewData: [],
       }
       updateOrderState({
-        columnMapping: autoMapping
+        listData, columnMapping, dataAndMapping: { listData, columnMapping },
+        addressValidation: undefined, accuzipValidation: undefined,
       })
+    } catch (err) {
+      if (!controller.signal.aborted && !session.signal.aborted) {
+        setError(err instanceof UploadConflict ? err.message :
+          'We couldn’t confirm the save. Retry with the same file and columns. If you left this screen, check your saved lists first.')
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setSaving(false)
+        request.current = null
+      }
     }
-  }, [orderState.columnMapping, updateOrderState])
-
-  const dataSource = getDataSource()
-
-  if (!dataSource) {
-    return (
-      <div className="w-full space-y-6">
-        <div className="text-center">
-          <h2 className="text-3xl font-bold text-gray-900 mb-2">Column Mapping</h2>
-          <p className="text-gray-600">
-            Map your data fields to Yellow Letter Shop variables
-          </p>
-        </div>
-
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription>
-            No data source found. Please go back and select a data source in the previous step.
-          </AlertDescription>
-        </Alert>
-
-        <div className="flex justify-between pt-6 border-t">
-          <Button variant="outline" onClick={previousStep}>
-            Back
-          </Button>
-          <Button disabled>
-            Continue
-          </Button>
-        </div>
-      </div>
-    )
   }
 
-  const canProceed = () => {
-    if (!orderState.columnMapping) {
-      console.log('canProceed: No columnMapping found')
-      return false
-    }
+  if (list.uploadedFile) return (
+    <>
+      {error && <p role="alert">{error}</p>}
+      {saving && <p role="status">Saving the complete mailing list…</p>}
+      {/* Keep the customer's latest selections mounted during a failed save. */}
+      <fieldset disabled={saving} hidden={saving} className="min-w-0">
+        <ColumnMappingPage sourceFile={list.uploadedFile} mode="order-workflow"
+          onMappingComplete={save} onCancel={previousStep} />
+      </fieldset>
+    </>
+  )
 
-    const requiredMappings = ['first_name', 'last_name', 'address_line_1', 'city', 'state', 'zip_code']
-    const mappedFieldKeys = Object.keys(orderState.columnMapping.mappedFields || {})
-
-    console.log('canProceed debug:', {
-      requiredMappings,
-      mappedFieldKeys,
-      columnMapping: orderState.columnMapping,
-      result: requiredMappings.every(field => mappedFieldKeys.includes(field))
-    })
-
-    return requiredMappings.every(field => mappedFieldKeys.includes(field))
-  }
-
+  // Saved and manually entered records already use canonical fields.
+  const fields = [...REQUIRED_FIELDS, ...OPTIONAL_FIELDS]
+  const count = list.totalRecords ?? list.manualRecords?.length
   return (
-    <div className="w-full space-y-6">
-      {/* Column Mapping Interface */}
-      {dataSource.type === 'file' && (
-        <ColumnMappingPage
-          sourceFile={dataSource.file}
-          onMappingComplete={handleMappingComplete}
-          onCancel={previousStep}
-          mode="order-workflow"
-        />
+    <div className="space-y-3">
+      <p>{count === 1 ? 'The fields match. We will check one recipient.' :
+        `These records already use YLS fields. We will check all ${count ?? 'selected'} recipients.`}</p>
+      {mapping?.isComplete ? (
+        <p role="status">Mapping complete. Continue to address validation.</p>
+      ) : (
+        <Button onClick={() => save({
+          sourceColumns: fields, mappedFields: Object.fromEntries(fields.map(key => [key, key])),
+          requiredFields: REQUIRED_FIELDS, optionalFields: OPTIONAL_FIELDS, previewData: [],
+        })}>Confirm mapping</Button>
       )}
-
-      {dataSource.type === 'list' && (
-        <ColumnMappingPage
-          listId={dataSource.listId}
-          onMappingComplete={handleMappingComplete}
-          onCancel={previousStep}
-          mode="order-workflow"
-        />
-      )}
-
-      {dataSource.type === 'manual' && (
-        <ColumnMappingPage
-          sourceData={dataSource.records}
-          onMappingComplete={handleMappingComplete}
-          onCancel={previousStep}
-          mode="order-workflow"
-        />
-      )}
-
-      {/* Mapping Status */}
-      {!canProceed() && orderState.columnMapping && (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription>
-            Please map all required fields: First Name, Last Name, Address, City, State, and ZIP Code.
-          </AlertDescription>
-        </Alert>
-      )}
-
     </div>
   )
 }

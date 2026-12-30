@@ -7,14 +7,38 @@ import Stripe from 'stripe';
 import { requireStripe } from './stripe-config';
 import { createServiceClient } from '@/utils/supabase/service';
 import { PaymentServiceError } from './types';
+import { paymentCustomerMatches } from './payment-customer';
+import { providerMode } from './order-payment';
 
 export class CustomerService {
   private supabase = createServiceClient();
 
+  private verifyOwner(userId: string, id: string, customer: Stripe.Customer): string {
+    if (customer.id !== id || !providerMode(customer.livemode) ||
+        customer.metadata?.userId !== userId || customer.metadata?.source !== 'yellowlettershop') {
+      throw new PaymentServiceError('Check the saved payment account.', 'CUSTOMER_MISMATCH', 409);
+    }
+    return id;
+  }
+
+  matchesProfile(userId: string, customer: string) {
+    return paymentCustomerMatches(this.supabase, userId, customer);
+  }
+
+  /** A read or removal must never create a billing account. */
+  async linkedCustomer(userId: string): Promise<string | null> {
+    const { data, error } = await this.supabase.from('user_profiles')
+      .select('stripe_customer_id').eq('user_id', userId).single();
+    if (error || !data) throw new PaymentServiceError('Profile unavailable', 'PROFILE_NOT_FOUND', 404);
+    const id = data.stripe_customer_id;
+    if (!id) return null;
+    return this.verifyOwner(userId, id, await this.getCustomer(id));
+  }
+
   /**
    * Ensure customer exists in Stripe and database
    */
-  async ensureCustomer(userId: string, userEmail?: string): Promise<string> {
+  async ensureCustomer(userId: string, userEmail?: string, signal?: AbortSignal): Promise<string> {
     const stripe = requireStripe();
 
     // Check if customer already exists
@@ -24,7 +48,7 @@ export class CustomerService {
       .eq('user_id', userId)
       .single();
 
-    if (profileError) {
+    if (profileError || !profile) {
       throw new PaymentServiceError(
         'Failed to retrieve user profile',
         'PROFILE_NOT_FOUND',
@@ -34,7 +58,8 @@ export class CustomerService {
     }
 
     if (profile.stripe_customer_id) {
-      return profile.stripe_customer_id;
+      const id = profile.stripe_customer_id;
+      return this.verifyOwner(userId, id, await this.getCustomer(id));
     }
 
     // Get user email if not provided
@@ -52,6 +77,8 @@ export class CustomerService {
       email = authUser.user.email;
     }
 
+    // Once creation starts, preserve its reference even if the browser goes away.
+    signal?.throwIfAborted();
     try {
       // Create new Stripe customer
       const customer = await stripe.customers.create({
@@ -61,15 +88,16 @@ export class CustomerService {
           userId,
           source: 'yellowlettershop',
         },
-      });
+      }, { idempotencyKey: `yls-customer:${userId}` });
 
-      // Update user profile with customer ID
-      const { error: updateError } = await this.supabase
+      this.verifyOwner(userId, customer.id, customer);
+      // A concurrent request may have linked this customer while Stripe replied.
+      const { data: linked, error: updateError } = await this.supabase
         .from('user_profiles')
         .update({ stripe_customer_id: customer.id })
-        .eq('user_id', userId);
+        .eq('user_id', userId).is('stripe_customer_id', null).select('stripe_customer_id').maybeSingle();
 
-      if (updateError) {
+      if (updateError || (linked?.stripe_customer_id ?? await this.linkedCustomer(userId)) !== customer.id) {
         throw new PaymentServiceError(
           'Failed to update user profile with customer ID',
           'PROFILE_UPDATE_ERROR',

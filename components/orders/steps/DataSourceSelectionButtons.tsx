@@ -13,7 +13,7 @@ type ListDataWithSource = ListDataSelection & {
 
 interface DataSourceSelectionButtonsProps {
   orderState: OrderState
-  onDataComplete: (listData: any) => void
+  onDataComplete: (listData: ListDataWithSource) => void
 }
 
 export function DataSourceSelectionButtons({
@@ -22,6 +22,7 @@ export function DataSourceSelectionButtons({
 }: DataSourceSelectionButtonsProps) {
 
   const handleUploadClick = () => {
+    if (currentSource === 'upload') return
     onDataComplete({
       source: 'upload',
       useMailingData: true,
@@ -30,6 +31,7 @@ export function DataSourceSelectionButtons({
   }
 
   const handleExistingListClick = () => {
+    if (currentSource === 'existing') return
     onDataComplete({
       source: 'existing',
       useMailingData: true,
@@ -38,6 +40,7 @@ export function DataSourceSelectionButtons({
   }
 
   const handleManualEntryClick = () => {
+    if (currentSource === 'manual') return
     onDataComplete({
       source: 'manual',
       useMailingData: true,
@@ -46,9 +49,10 @@ export function DataSourceSelectionButtons({
     })
   }
 
-  const currentSource =
-    (orderState.dataAndMapping?.listData as ListDataWithSource | undefined)?.source ||
-    (orderState.listData as ListDataWithSource | undefined)?.source
+  const list = (orderState.dataAndMapping?.listData ?? orderState.listData) as ListDataWithSource | undefined
+  const currentSource = list?.selectedListId ? 'existing' : list?.source ?? (
+    list?.dataSource === 'manual_entry' ? 'manual' : list?.dataSource === 'upload' ? 'upload' : undefined
+  )
 
   return (
     <div className="space-y-6">

@@ -1,11 +1,25 @@
 import { describe, it } from 'mocha'
 import { strict as assert } from 'assert'
-import { PDFDocument } from 'pdf-lib'
+import { decodePDFRawStream, PDFArray, PDFDocument, type PDFPage, PDFRawStream } from 'pdf-lib'
 import { hexToRgb01 } from '../../app/api/design/preview/_render/colors'
-import { renderDesignToPdf } from '../../app/api/design/preview/_render/pdf-renderer'
+import { renderDesignToPdf, renderDesignPreview } from '../../app/api/design/preview/_render/pdf-renderer'
 import { pdfAngleFromCss, rotateAbout } from '../../app/api/design/preview/_render/transform'
 import { buildTokenContext } from '../../components/designer/tokens/recipient-map'
 import type { DesignerDocument } from '../../types/designer'
+
+function pageOperators(page: PDFPage) {
+  const streams = page.node.Contents()
+  assert.ok(streams instanceof PDFArray)
+  return Array.from({ length: streams.size() }, (_, i) =>
+    new TextDecoder().decode(decodePDFRawStream(streams.lookup(i, PDFRawStream)).decode())
+  ).join('\n')
+}
+
+// Read stroked segments from the saved PDF. Page boxes alone cannot prove where the marks print.
+function strokes(operators: string) {
+  return Array.from(operators.matchAll(/^([\d.]+) ([\d.]+) m\n([\d.]+) ([\d.]+) l\nS$/gm),
+    match => match.slice(1).map(n => Number(Number(n).toFixed(2))))
+}
 
 describe('pdf transform helpers', () => {
   it('pdfAngleFromCss negates CSS (clockwise, y-down) into pdf-lib (CCW, y-up)', () => {
@@ -51,6 +65,8 @@ describe('hexToRgb01', () => {
 })
 
 describe('renderDesignToPdf', () => {
+  const png =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVR4nGPQ8En7DwADVAHabOS0XQAAAABJRU5ErkJggg=='
   const doc: DesignerDocument = {
     templateId: 't',
     templateName: 'T',
@@ -69,9 +85,34 @@ describe('renderDesignToPdf', () => {
     updatedAt: 'now',
   }
   const ctx = buildTokenContext(
-    { id: 'r', firstName: 'Jane', lastName: 'Doe', addressLine1: '', addressLine2: '', city: '', state: '', zipCode: '', company: '', email: '', phone: '' },
+    { id: 'r', firstName: 'Jane', lastName: 'Doe', addressLine1: '', addressLine2: '', city: '', state: 'PA', zipCode: '', company: '', email: '', phone: '' },
     {},
   )
+
+  it('reports the actual sheet size in inches for every marked and unmarked preview', async () => {
+    for (const [formatId, w, h] of [
+      ['postcard_4x6', 4.25, 6.25],
+      ['postcard_6x9', 6.25, 9.25],
+      ['postcard_6x11', 6.25, 11.25],
+      ['letter_8_5x11', 8.75, 11.25],
+    ] as const) {
+      for (const orientation of ['portrait', 'landscape'] as const) {
+        for (const addCropMarks of [true, false]) {
+          const preview = await renderDesignPreview(doc, ctx, formatId, orientation, { addCropMarks })
+          const landscape = orientation === 'landscape'
+          const expected = formatId === 'postcard_4x6' && landscape && addCropMarks
+            ? [7, 5] : landscape ? [h, w] : [w, h]
+          assert.deepEqual([preview.widthIn, preview.heightIn], expected)
+          const pdf = await PDFDocument.load(preview.bytes)
+          assert.equal(preview.pageCount, pdf.getPageCount())
+          for (const page of pdf.getPages()) {
+            const { width, height } = page.getMediaBox()
+            assert.deepEqual([width / 72, height / 72], expected)
+          }
+        }
+      }
+    }
+  })
 
   it('produces a valid 2-page PDF sized to trim+bleed at 72pt/in', async () => {
     const bytes = await renderDesignToPdf(doc, ctx, 'postcard_4x6', 'portrait', { addCropMarks: true })
@@ -83,11 +124,54 @@ describe('renderDesignToPdf', () => {
     // 4x6 trim + 0.125" bleed each side => 4.25 x 6.25 in => *72pt
     assert.ok(Math.abs(width - 4.25 * 72) < 0.5)
     assert.ok(Math.abs(height - 6.25 * 72) < 0.5)
+    assert.equal(strokes(pageOperators(pdf.getPage(0))).length, 8)
+  })
+
+  it('places all eight marks outside the bleed on each 4 x 6 landscape face', async () => {
+    const art: DesignerDocument = {
+      ...doc, orientation: 'landscape',
+      backgrounds: { ...doc.backgrounds, back: { image: { src: png, fit: 'cover' } } },
+    }
+    const bytes = await renderDesignToPdf(art, ctx, 'postcard_4x6', 'landscape')
+    assert.deepEqual(bytes, await renderDesignToPdf(art, ctx, 'postcard_4x6', 'landscape', { addCropMarks: true }))
+    const pdf = await PDFDocument.load(bytes)
+    assert.equal(pdf.getPageCount(), 2)
+    for (const page of pdf.getPages()) {
+      assert.deepEqual(page.getMediaBox(), { x: 0, y: 0, width: 504, height: 360 })
+      assert.deepEqual(page.getTrimBox(), { x: 36, y: 36, width: 432, height: 288 })
+      assert.deepEqual(page.getBleedBox(), { x: 27, y: 27, width: 450, height: 306 })
+      const ops = pageOperators(page)
+      assert.ok(ops.startsWith('q\n27 27 450 306 re\nW\nn\n'))
+      // Restore the graphics state before the first mark so the bleed clip cannot hide it.
+      const artwork = ops.slice(0, ops.indexOf('27 36 m'))
+      assert.equal(artwork.match(/^q$/gm)?.length, (artwork.match(/^Q$/gm)?.length ?? 0) + 1)
+      assert.deepEqual(strokes(ops), [
+        [27, 36, 12.83, 36], [36, 27, 36, 12.83],
+        [477, 36, 491.17, 36], [468, 27, 468, 12.83],
+        [27, 324, 12.83, 324], [36, 333, 36, 347.17],
+        [477, 324, 491.17, 324], [468, 333, 468, 347.17],
+      ])
+      assert.ok(ops.includes('1 0 0 1 27 27 cm'))
+    }
+    const front = pageOperators(pdf.getPage(0))
+    assert.ok(front.includes('0 306 l\n450 306 l\n450 0 l'))
+    assert.ok(front.includes('1 0 0 1 43.2 295.2 cm')) // The graphic stays relative to trim.
+    assert.ok(pageOperators(pdf.getPage(1)).includes('450 0 0 306 0 0 cm'))
+  })
+
+  it('keeps the original bleed-sized sheet without marks when marks are disabled', async () => {
+    const bytes = await renderDesignToPdf(doc, ctx, 'postcard_4x6', 'landscape', { addCropMarks: false })
+    const pdf = await PDFDocument.load(bytes)
+    assert.equal(pdf.getPageCount(), 2)
+    for (const page of pdf.getPages()) {
+      assert.deepEqual(page.getTrimBox(), { x: 9, y: 9, width: 432, height: 288 })
+      assert.deepEqual(page.getBleedBox(), { x: 0, y: 0, width: 450, height: 306 })
+      assert.deepEqual(page.getMediaBox(), page.getBleedBox())
+      assert.deepEqual(strokes(pageOperators(page)), [])
+    }
   })
 
   it('embeds a data-URL image and a QR element without throwing', async () => {
-    const png =
-      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
     const withMedia: DesignerDocument = {
       ...doc,
       pages: {
@@ -101,11 +185,11 @@ describe('renderDesignToPdf', () => {
     const bytes = await renderDesignToPdf(withMedia, ctx, 'postcard_6x9', 'landscape')
     const pdf = await PDFDocument.load(bytes)
     assert.equal(pdf.getPageCount(), 2)
+    assert.deepEqual(pdf.getPage(0).getSize(), { width: 666, height: 450 })
+    assert.equal(strokes(pageOperators(pdf.getPage(0))).length, 8)
   })
 
   it('renders rotated + semi-opaque elements of every type without throwing', async () => {
-    const png =
-      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
     const rotated: DesignerDocument = {
       ...doc,
       pages: {

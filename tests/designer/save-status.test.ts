@@ -7,8 +7,9 @@ describe('saveStatusLabel', () => {
     assert.equal(saveStatusLabel('idle'), 'Draft not saved')
     assert.equal(saveStatusLabel('dirty'), 'Unsaved changes')
     assert.equal(saveStatusLabel('saving'), 'Saving…')
-    assert.equal(saveStatusLabel('local-only'), 'Saved locally; sign in to sync')
-    assert.equal(saveStatusLabel('error'), 'Saved locally; server save failed')
+    assert.equal(saveStatusLabel('local-only'), 'Saved in this browser. Sign in to sync.')
+    assert.equal(saveStatusLabel('error'), 'Saved in this browser. Online save unconfirmed.')
+    assert.equal(saveStatusLabel('unconfirmed'), 'Save unconfirmed')
   })
 
   it('includes the timestamp for saved/recovered when provided', () => {

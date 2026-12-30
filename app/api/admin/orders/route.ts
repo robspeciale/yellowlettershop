@@ -1,22 +1,10 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { withAdmin } from '@/lib/admin/require-admin';
-import { listOrders } from '@/lib/admin/order-service';
-import type { AdminUser, AdminOrderFilters } from '@/lib/admin/types';
+import { NextResponse } from 'next/server'
+import { listOrders } from '@/lib/admin/order-service'
+import { filtersSchema } from '@/lib/admin/history-contract'
+import { invalidRead, withStaffHistory } from '@/lib/admin/history-access'
 
-export const GET = withAdmin(async (request: NextRequest, admin: AdminUser) => {
-  const { searchParams } = new URL(request.url);
-
-  const filters: AdminOrderFilters = {
-    status: searchParams.get('status') ?? undefined,
-    userId: searchParams.get('userId') ?? undefined,
-    dateFrom: searchParams.get('dateFrom') ?? undefined,
-    dateTo: searchParams.get('dateTo') ?? undefined,
-    sortBy: (searchParams.get('sortBy') as AdminOrderFilters['sortBy']) ?? 'created_at',
-    sortOrder: (searchParams.get('sortOrder') as AdminOrderFilters['sortOrder']) ?? 'desc',
-    page: parseInt(searchParams.get('page') ?? '1', 10),
-    limit: parseInt(searchParams.get('limit') ?? '25', 10),
-  };
-
-  const result = await listOrders(filters);
-  return NextResponse.json(result);
-});
+export const GET = withStaffHistory(async (_request,{searchParams})=>{
+  const filters=filtersSchema.safeParse(Object.fromEntries(searchParams))
+  if (!filters.success || new Set(searchParams.keys()).size!==searchParams.size) return invalidRead()
+  return NextResponse.json(await listOrders(filters.data))
+})

@@ -1,3 +1,5 @@
+import { designGeometry, type MailFormatId } from '@/components/designer/mail-spec'
+import { fulfillmentRecipients } from '../fulfillment/dispatch-snapshot'
 import type { RecipientDTO } from '@/components/designer/preview/recipient-dto'
 import type { SenderInput } from '@/components/designer/tokens/recipient-map'
 
@@ -5,7 +7,7 @@ export interface ProofInputs {
   designState: Record<string, unknown>
   recipient: RecipientDTO
   sender: SenderInput
-  formatId: string
+  formatId: MailFormatId
 }
 
 function str(v: unknown): string {
@@ -37,6 +39,7 @@ interface CardLike {
 }
 
 interface OrderStateLike {
+  fulfillmentRecipients?: unknown
   designAndContent?: {
     design?: { designJson?: unknown }
     contactCard?: { contactCardData?: CardLike }
@@ -56,12 +59,12 @@ interface OrderStateLike {
 export function resolveProofInputs(orderState: OrderStateLike): ProofInputs {
   const design = orderState.designAndContent?.design ?? orderState.design
   const designState = design?.designJson
-  if (!designState || typeof designState !== 'object') {
+  if (!designState || typeof designState !== 'object' || Array.isArray(designState)) {
     throw new Error('Order has no design to proof — complete the design step first')
   }
 
   const listData = orderState.dataAndMapping?.listData ?? orderState.listData
-  const record = (
+  const record = fulfillmentRecipients(orderState)?.[0] ?? (
     Array.isArray(listData?.manualRecords) ? listData.manualRecords[0] : undefined
   ) as Record<string, unknown> | undefined
 
@@ -94,8 +97,7 @@ export function resolveProofInputs(orderState: OrderStateLike): ProofInputs {
       }
     : {}
 
-  const formatId =
-    str((designState as Record<string, unknown>).formatId) || 'letter_8_5x11'
+  const { formatId } = designGeometry(designState)
 
   return { designState: designState as Record<string, unknown>, recipient, sender, formatId }
 }

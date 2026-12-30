@@ -1,17 +1,15 @@
 "use client"
 
-import React, { useState, useCallback } from 'react'
+import React from 'react'
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Progress } from '@/components/ui/progress'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   CheckCircle,
   AlertCircle,
-  ChevronDown,
   ChevronRight,
   Database,
   BarChart3,
@@ -20,7 +18,6 @@ import {
 import {
   ColumnMappingData,
   YLS_FIELDS,
-  REQUIRED_FIELDS,
   MappingValidation as ValidationResult,
   ColumnStatistics
 } from './types'
@@ -42,19 +39,10 @@ interface StreamlinedColumnMappingProps {
 export function StreamlinedColumnMapping({
   mappingData,
   onMappingChange,
-  onClearAllMappings,
   validation,
-  onUndo,
-  onRedo,
-  canUndo = false,
-  canRedo = false,
-  onSaveTemplate,
   columnStats = [],
   showStats = false
 }: StreamlinedColumnMappingProps) {
-  const [showPreview, setShowPreview] = useState(false)
-  const [draggedColumn, setDraggedColumn] = useState<string | null>(null)
-
   const { sourceColumns, mappedFields } = mappingData
   const requiredFields = YLS_FIELDS.filter(field => field.required)
   const optionalFields = YLS_FIELDS.filter(field => !field.required)
@@ -65,37 +53,13 @@ export function StreamlinedColumnMapping({
     return sourceColumns.filter(col => !mappedColumns.includes(col))
   }
 
-  // Get completion status
-  const getCompletionStatus = () => {
-    const totalRequired = requiredFields.length
-    const mappedRequired = requiredFields.filter(field => mappedFields[field.key]).length
-    const totalOptional = optionalFields.length
-    const mappedOptional = optionalFields.filter(field => mappedFields[field.key]).length
-
-    return {
-      requiredComplete: mappedRequired === totalRequired,
-      requiredCount: mappedRequired,
-      requiredTotal: totalRequired,
-      optionalCount: mappedOptional,
-      optionalTotal: totalOptional,
-      unmappedCount: getUnmappedColumns().length
-    }
-  }
-
-  const status = getCompletionStatus()
-
   // Handle drag end
   const handleDragEnd = (result: DropResult) => {
-    setDraggedColumn(null)
     if (!result.destination) return
 
     const sourceColumn = result.draggableId
     const targetField = result.destination.droppableId
     onMappingChange(targetField, sourceColumn)
-  }
-
-  const handleDragStart = (result: any) => {
-    setDraggedColumn(result.draggableId)
   }
 
   const clearMapping = (fieldKey: string) => {
@@ -107,7 +71,7 @@ export function StreamlinedColumnMapping({
   // Render field mapping row (simplified)
   const renderFieldRow = (field: typeof YLS_FIELDS[0]) => {
     const mappedColumn = mappedFields[field.key]
-    const isMapped = mappedColumn !== null
+    const isMapped = !!mappedColumn
     const isRequired = field.required
 
     return (
@@ -117,7 +81,7 @@ export function StreamlinedColumnMapping({
             ref={provided.innerRef}
             {...provided.droppableProps}
             className={`
-              flex items-center justify-between py-2 px-3 rounded-lg border transition-all
+              flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between py-2 px-3 rounded-lg border transition-all
               ${snapshot.isDraggingOver ? 'border-[#F6CF62] bg-[#FFF9E8]' : 'border-gray-200'}
               ${isMapped ? 'bg-green-50 border-green-200' : isRequired ? 'bg-red-50 border-red-200' : ''}
             `}
@@ -148,14 +112,15 @@ export function StreamlinedColumnMapping({
               </div>
             </div>
 
-            <div className="flex items-center space-x-2">
+            <div className="flex min-w-0 items-center space-x-2">
               {isMapped ? (
-                <div className="flex items-center space-x-2">
+                <div className="flex min-w-0 items-center space-x-2">
                   <Database className="w-4 h-4 text-green-600" />
-                  <span className="text-sm font-medium text-green-800">{mappedColumn}</span>
+                  <span className="min-w-0 break-words text-sm font-medium text-green-800">{mappedColumn}</span>
                   <Button
                     variant="ghost"
                     size="sm"
+                    aria-label={`Clear ${field.label} mapping`}
                     onClick={() => clearMapping(field.key)}
                     className="w-6 h-6 p-0 hover:bg-red-100"
                   >
@@ -187,12 +152,12 @@ export function StreamlinedColumnMapping({
             {...provided.draggableProps}
             {...provided.dragHandleProps}
             className={`
-              inline-flex items-center space-x-2 px-3 py-1 bg-white border rounded-lg shadow-sm cursor-grab active:cursor-grabbing
+              inline-flex max-w-full items-center space-x-2 px-3 py-1 bg-white border rounded-lg shadow-sm cursor-grab active:cursor-grabbing
               ${snapshot.isDragging ? 'shadow-md ring-2 ring-[#F6CF62] rotate-1' : 'hover:shadow-sm border-gray-200'}
             `}
           >
             <BarChart3 className="w-3 h-3 text-gray-400" />
-            <span className="text-sm font-medium">{column}</span>
+            <span className="min-w-0 break-words text-sm font-medium">{column}</span>
             {showStats && stats && (
               <Badge variant="outline" className="text-xs">
                 {stats.completeness}%
@@ -221,7 +186,7 @@ export function StreamlinedColumnMapping({
       )}
 
 
-      <DragDropContext onDragEnd={handleDragEnd} onDragStart={handleDragStart}>
+      <DragDropContext onDragEnd={handleDragEnd}>
         {/* Main Mapping Interface */}
         <Card>
           <CardHeader className="pb-3">
@@ -289,45 +254,6 @@ export function StreamlinedColumnMapping({
           </CardContent>
         </Card>
       </DragDropContext>
-
-      {/* Data Preview */}
-      {showPreview && (
-        <Card>
-          <CardContent>
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
-                <thead>
-                  <tr className="border-b">
-                    <th className="text-left p-2 font-medium">#</th>
-                    {YLS_FIELDS.filter(f => mappedFields[f.key]).map(field => (
-                      <th key={field.key} className="text-left p-2 font-medium">
-                        {field.label}
-                        {field.required && <span className="text-red-500 ml-1">*</span>}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {mappingData.previewData.slice(0, 3).map((record, index) => (
-                    <tr key={index} className="border-b">
-                      <td className="p-2">{index + 1}</td>
-                      {YLS_FIELDS.filter(f => mappedFields[f.key]).map(field => {
-                        const mappedColumn = mappedFields[field.key]
-                        const value = mappedColumn ? record[mappedColumn] : '—'
-                        return (
-                          <td key={field.key} className="p-2">
-                            {value || '—'}
-                          </td>
-                        )
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
     </div>
   )

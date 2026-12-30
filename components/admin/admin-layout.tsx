@@ -17,7 +17,7 @@ interface AdminLayoutProps {
 
 export function AdminLayout({ children }: AdminLayoutProps) {
   const pathname = usePathname();
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const isDesktop = useMediaQuery('(min-width: 1024px)');
 
   useEffect(() => {
@@ -48,7 +48,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       >
         <div className="flex h-full flex-col">
           <div className="flex h-16 items-center justify-end px-4 border-b lg:hidden">
-            <Button variant="ghost" size="icon" onClick={() => setIsSidebarOpen(false)}>
+            <Button variant="ghost" size="icon" aria-label="Close admin menu" onClick={() => setIsSidebarOpen(false)}>
               <X className="h-5 w-5" />
             </Button>
           </div>
@@ -114,24 +114,23 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       </div>
 
       {/* Main Content */}
-      <div className="flex flex-1 flex-col lg:ml-64">
+      <div className="flex min-w-0 flex-1 flex-col lg:ml-64">
         {/* Mobile Header */}
         <header className="flex h-16 items-center justify-between border-b bg-card px-4 shadow-sm lg:hidden">
           <div className="flex items-center">
             <Button
               variant="ghost"
               size="icon"
+              aria-label="Open admin menu"
+              aria-expanded={isSidebarOpen}
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
               className="mr-2"
             >
               <Menu className="h-5 w-5" />
             </Button>
             <h1 className="text-xl font-semibold">
-              {adminNavItems.find(
-                (item) =>
-                  pathname === item.href ||
-                  pathname?.startsWith(`${item.href}/`)
-              )?.name || 'Admin Panel'}
+              {adminNavItems.find(item => pathname === item.href ||
+                (item.href !== '/dashboard/admin' && pathname?.startsWith(`${item.href}/`)))?.name || 'Admin Panel'}
             </h1>
           </div>
         </header>

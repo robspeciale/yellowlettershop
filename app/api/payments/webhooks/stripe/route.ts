@@ -15,7 +15,7 @@ import { headers } from 'next/headers'
 import Stripe from 'stripe'
 import { stripe } from '@/lib/payments/stripe-config'
 import { createClient } from '@/utils/supabase/service'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { processWebhookEvent } from '@/lib/payments/reconcile'
 import {
   validateWebhookIp,
   checkWebhookRateLimit,
@@ -83,104 +83,17 @@ export async function POST(request: NextRequest) {
     let event: Stripe.Event
     try {
       event = stripe.webhooks.constructEvent(body, signature, webhookSecret)
-    } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : 'Unknown signature error'
-      console.error('Webhook signature verification failed:', errorMsg)
-      logWebhookSecurity(request, '/api/payments/webhooks/stripe', { valid: false, error: `Invalid signature: ${errorMsg}` })
-      return NextResponse.json({ error: 'Invalid webhook signature' }, { status: 400 })
+    } catch {
+      logWebhookSecurity(request, '/api/payments/webhooks/stripe', { valid: false, error: 'Invalid signature' })
+      return NextResponse.json({ error: 'Invalid signature' }, { status: 400 })
     }
-
     logWebhookSecurity(request, '/api/payments/webhooks/stripe', { valid: true })
-    console.log(`Received webhook event: ${event.type} (${event.id})`)
-
-    const processed = await processWebhookEvent(event)
-    return NextResponse.json({ received: true, event_type: event.type, event_id: event.id, processed })
-  } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : 'Unknown processing error'
-    console.error('Webhook processing error:', errorMsg)
-    logWebhookSecurity(request, '/api/payments/webhooks/stripe', { valid: false, error: `Processing failed: ${errorMsg}` })
-    return NextResponse.json({ error: 'Webhook processing failed' }, { status: 500 })
+    await processWebhookEvent(createClient(), stripe, event)
+    return NextResponse.json({ received: true, processed: true })
+  } catch {
+    console.error('Stripe receipt or reconciliation incomplete')
+    return NextResponse.json({ error: 'Webhook processing incomplete' }, { status: 500 })
   }
-}
-
-/** Idempotent dispatch: record the event, process, mark processed. */
-async function processWebhookEvent(event: Stripe.Event): Promise<boolean> {
-  const supabase = createClient()
-
-  const { data: existingEvent } = await supabase
-    .from('webhook_events')
-    .select('id, processed_at')
-    .eq('stripe_event_id', event.id)
-    .single()
-
-  if (existingEvent?.processed_at) {
-    console.log(`Event ${event.id} already processed, skipping`)
-    return true
-  }
-  if (!existingEvent) {
-    await supabase.from('webhook_events').insert({
-      stripe_event_id: event.id,
-      event_type: event.type,
-      created_at: new Date().toISOString(),
-    })
-  }
-
-  switch (event.type) {
-    case 'payment_intent.succeeded':
-      await handlePaymentIntentSucceeded(event.data.object as Stripe.PaymentIntent, supabase)
-      break
-    case 'payment_intent.payment_failed':
-      await setOrderPaymentStatus((event.data.object as Stripe.PaymentIntent).id, 'failed', supabase)
-      break
-    case 'payment_intent.canceled':
-      await setOrderPaymentStatus((event.data.object as Stripe.PaymentIntent).id, 'canceled', supabase)
-      break
-    default:
-      console.log(`Unhandled webhook event type: ${event.type}`)
-      break
-  }
-
-  await supabase
-    .from('webhook_events')
-    .update({ processed_at: new Date().toISOString() })
-    .eq('stripe_event_id', event.id)
-
-  return true
-}
-
-/**
- * For manual-capture PIs, payment_intent.succeeded means the charge was
- * captured — reconcile the order's money facts (payment_status + amount_captured).
- * Does not touch order_status (fulfillment is driven elsewhere).
- */
-async function handlePaymentIntentSucceeded(
-  paymentIntent: Stripe.PaymentIntent,
-  supabase: SupabaseClient
-): Promise<void> {
-  const amountCaptured =
-    typeof paymentIntent.amount_received === 'number' ? paymentIntent.amount_received / 100 : null
-
-  const { error } = await supabase
-    .from('orders')
-    .update({ payment_status: 'captured', amount_captured: amountCaptured })
-    .eq('stripe_payment_intent_id', paymentIntent.id)
-    .neq('payment_status', 'captured')
-
-  if (error) console.error('Webhook: failed to reconcile captured order:', error)
-}
-
-/** Mark the order's payment_status for failed/canceled PIs. */
-async function setOrderPaymentStatus(
-  paymentIntentId: string,
-  status: 'failed' | 'canceled',
-  supabase: SupabaseClient
-): Promise<void> {
-  const { error } = await supabase
-    .from('orders')
-    .update({ payment_status: status })
-    .eq('stripe_payment_intent_id', paymentIntentId)
-
-  if (error) console.error(`Webhook: failed to set order payment_status=${status}:`, error)
 }
 
 export async function GET() {

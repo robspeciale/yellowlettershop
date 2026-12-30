@@ -1,121 +1,79 @@
-'use client';
+'use client'
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-} from 'recharts';
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import type { RecordedPayments } from '@/lib/admin/dashboard-contract'
+import { displayCost } from '@/lib/admin/history-contract'
 
-interface RevenueDataPoint {
-  date: string;
-  revenue: number;
-  orders: number;
+type Entries=RecordedPayments['timeline']
+
+function formatDate(date:string) {
+  return new Date(date+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})
 }
 
-interface RevenueChartProps {
-  data: RevenueDataPoint[];
-  isLoading: boolean;
-}
-
-function formatDate(dateStr: string): string {
-  const d = new Date(dateStr + 'T00:00:00');
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
-function CustomTooltip({ active, payload, label }: Record<string, unknown>) {
-  if (!active || !payload || !(payload as unknown[]).length) return null;
-  const data = (payload as { value: number; dataKey: string }[])[0];
+function DaySummary({row}:{row:Entries[number]}) {
   return (
-    <div className="rounded-lg border bg-card px-3 py-2 shadow-lg">
-      <p className="text-xs font-medium text-muted-foreground mb-1">
-        {formatDate(label as string)}
-      </p>
-      <p className="text-sm font-bold tabular-nums">
-        ${data.value.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-      </p>
-      <p className="text-[11px] text-muted-foreground">
-        {(payload as { value: number }[])[1]?.value ?? 0} orders
-      </p>
+    <div className="rounded-lg border bg-card p-3 text-sm shadow-sm">
+      <p>{row.date}</p>
+      <p className="font-semibold tabular-nums">{displayCost(row.revenue)}</p>
+      <p>{row.orders} {row.orders===1?'capture':'captures'}</p>
     </div>
-  );
+  )
 }
 
-export function RevenueChart({ data, isLoading }: RevenueChartProps) {
-  const totalRevenue = data.reduce((sum, d) => sum + d.revenue, 0);
-  const totalOrders = data.reduce((sum, d) => sum + d.orders, 0);
-
+export function RevenueChart({data}:{data:Entries}) {
+  const cents=data.reduce((sum,d)=>sum+Math.round(d.revenue*100),0)
+  const count=data.reduce((sum,d)=>sum+d.orders,0)
   return (
-    <Card className="relative overflow-hidden">
-      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-red-500/60 via-red-500/20 to-transparent" />
-      <CardHeader className="pb-2">
-        <div className="flex items-baseline justify-between">
-          <CardTitle className="text-sm font-medium uppercase tracking-widest text-muted-foreground/70">
-            Revenue · Last 30 Days
-          </CardTitle>
-          <div className="flex items-baseline gap-4">
-            <span className="text-xs text-muted-foreground">
-              {totalOrders} orders
-            </span>
-            <span className="text-lg font-bold tabular-nums">
-              ${totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-          </div>
-        </div>
+    <Card className="min-w-0">
+      <CardHeader className="flex-row flex-wrap items-baseline justify-between gap-2 space-y-0">
+        <h3 className="text-sm font-semibold">Net captures · Last {data.length} days</h3>
+        <span className="text-sm tabular-nums">
+          {count} {count===1?'capture':'captures'} · {displayCost(cents/100)}
+        </span>
       </CardHeader>
-      <CardContent className="pb-4">
-        {isLoading ? (
-          <div className="h-[280px] flex items-center justify-center text-sm text-muted-foreground">
-            Loading chart data...
-          </div>
-        ) : data.length === 0 || totalRevenue === 0 ? (
-          <div className="h-[280px] flex items-center justify-center text-sm text-muted-foreground">
-            No revenue data for this period.
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height={280}>
-            <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="hsl(0, 72%, 51%)" stopOpacity={0.2} />
-                  <stop offset="100%" stopColor="hsl(0, 72%, 51%)" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-muted/30" vertical={false} />
-              <XAxis
-                dataKey="date"
-                tickFormatter={formatDate}
-                tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-                axisLine={false}
-                tickLine={false}
-                interval="preserveStartEnd"
-              />
-              <YAxis
-                tickFormatter={(v: number) => `$${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
-                tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-                axisLine={false}
-                tickLine={false}
-                width={50}
-              />
-              <Tooltip content={<CustomTooltip />} />
-              <Area
-                type="monotone"
-                dataKey="revenue"
-                stroke="hsl(0, 72%, 51%)"
-                strokeWidth={2}
-                fill="url(#revenueGradient)"
-              />
-              <Area
-                type="monotone"
-                dataKey="orders"
-                stroke="hsl(var(--muted-foreground))"
-                strokeWidth={1}
-                strokeDasharray="4 4"
-                fill="none"
-                opacity={0.4}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+      <CardContent>
+        {!count ? <p className="py-4 text-sm text-muted-foreground">No captures in this period.</p> : (
+          <>
+            {cents===0 ? (
+              <p className="py-4 text-sm">All recorded captures in this period were fully refunded.</p>
+            ) : (
+              <div aria-hidden="true">
+                <ResponsiveContainer width="100%" height={268}>
+                  <AreaChart data={data} margin={{top:8,right:8,left:0,bottom:0}}>
+                    <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
+                    <XAxis dataKey="date" tickFormatter={formatDate} tick={{fontSize:12}}
+                      axisLine={false} tickLine={false} interval="preserveStartEnd" />
+                    <YAxis tickFormatter={(v:number)=>'$'+v.toLocaleString('en-US')}
+                      tick={{fontSize:12}} axisLine={false} tickLine={false} width={72} />
+                    <Tooltip content={({active,payload})=>{
+                      const row=payload?.[0]?.payload
+                      return active && row ? <DaySummary row={row} /> : null
+                    }} />
+                    <Area type="linear" dataKey="revenue" stroke="hsl(var(--primary))"
+                      strokeWidth={2} fill="hsl(var(--primary))" fillOpacity={0.1} isAnimationActive={false} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+            <details className="mt-3 text-sm">
+              <summary className="cursor-pointer font-medium">Daily amounts in UTC</summary>
+              <div className="max-h-72 overflow-auto">
+                <table className="mt-2 w-full text-left tabular-nums">
+                  <thead><tr><th scope="col">Date</th><th scope="col">Captures</th>
+                    <th scope="col" className="text-right">Net</th></tr></thead>
+                  <tbody>{data.map(row=>(
+                    <tr key={row.date} className="border-t">
+                      <th scope="row" className="py-1 font-normal">{row.date}</th>
+                      <td>{row.orders}</td><td className="text-right">{displayCost(row.revenue)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </details>
+          </>
         )}
       </CardContent>
     </Card>
-  );
+  )
 }

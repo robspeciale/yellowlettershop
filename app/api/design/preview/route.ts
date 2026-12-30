@@ -1,100 +1,138 @@
+import { TextReview } from '@/components/designer/text-review'
+import { ArtworkReview } from '@/lib/assets/artwork-bytes'
 import { NextRequest, NextResponse } from 'next/server'
+import { PROOF_BUCKET } from '@/lib/orders/proof-storage'
+import { readTemporaryPreview } from '@/lib/orders/temporary-preview'
+import { designSender } from '@/lib/orders/checkout-review'
+import { addReturnAddress } from '@/lib/orders/render-proof'
+import { postcardColor } from '@/lib/orders/postcard-print'
+import { previewOptions } from '@/lib/orders/preview-retention'
 import { z } from 'zod'
-import { withAuth } from '@/lib/auth/middleware'
+import { privateOrderRequest } from '@/lib/orders/private-request'
+import { sampleReference } from '@/lib/orders/sample-reference'
+import { resolveSample } from '@/lib/orders/sample-recipient'
+import { currentSample, sampleMetadata } from '@/lib/orders/sample-proof'
 import { createClient } from '@/utils/supabase/service'
-import { renderDesignToPdf } from '@/app/api/design/preview/_render/pdf-renderer'
+import { preparePublication } from '@/lib/assets/preview-publication'
+import { proofArtwork } from '@/lib/assets/artwork-access'
+import { renderDesignPreview } from '@/app/api/design/preview/_render/pdf-renderer'
 import { buildTokenContext, type SenderInput } from '@/components/designer/tokens/recipient-map'
 import type { RecipientDTO } from '@/components/designer/preview/recipient-dto'
-import { MAIL_FORMATS, canvasSizePx, isMailFormatId, DESIGN_PPI, type MailFormatId } from '@/components/designer/mail-spec'
-import type { DesignElement, DesignerDocument } from '@/types/designer'
+import { InvalidArtwork, isMailFormatId } from '@/components/designer/mail-spec'
+import { normalizeProofDocument } from '@/components/designer/design-document'
 
-const RecipientSchema = z.object({
-  id: z.string().optional(),
-  firstName: z.string().optional(), lastName: z.string().optional(),
-  addressLine1: z.string().optional(), addressLine2: z.string().optional(),
-  city: z.string().optional(), state: z.string().optional(), zipCode: z.string().optional(),
-  company: z.string().optional(), email: z.string().optional(), phone: z.string().optional(),
-})
+const recipientChanged = () => NextResponse.json(
+  { error: 'Reopen this preview and check the current recipient.' },
+  { status: 409, headers: { 'Cache-Control': 'private, no-store' } },
+)
 
 const PreviewRequestSchema = z.object({
-  designState: z.any(),
-  formatId: z.string().optional(),
+  designState: z.unknown(),
+  formatId: z.string().refine(isMailFormatId).optional(),
   orientation: z.enum(['portrait', 'landscape']).optional(),
-  recipient: RecipientSchema.optional(),
+  recipient: sampleReference.optional(),
   sender: z.record(z.string()).optional(),
+  draft: z.object({
+    draftId: z.string().uuid(), revision: z.string().datetime({ offset: true }), senderId: z.string().uuid(),
+  }).strict().optional(),
   // legacy checkout shape
   contactCard: z.any().optional(),
   sampleData: z.record(z.unknown()).optional(),
   addCropMarks: z.boolean().optional(),
-})
+}).refine(input => !(input.draft || input.recipient) ||
+  (!input.sender && input.contactCard === undefined && !input.sampleData))
+  .refine(({ draft, recipient }) => !draft || !recipient ||
+    (recipient.kind === 'order' && recipient.draftId === draft.draftId && recipient.revision === draft.revision))
+
+const senderChanged = () => NextResponse.json(
+  { error: 'Check the saved sender and reopen this design from the current order.' },
+  { status: 409, headers: { 'Cache-Control': 'private, no-store' } },
+)
 
 function emptyRecipient(): RecipientDTO {
   return { id: '', firstName: '', lastName: '', addressLine1: '', addressLine2: '', city: '', state: '', zipCode: '', company: '', email: '', phone: '' }
 }
 
-// Accept both the modern DesignerDocument and the legacy { elements } shape.
-function normalizeDoc(designState: unknown): DesignerDocument {
-  const s = (designState ?? {}) as Record<string, unknown>
-  if (s.pages) return s as unknown as DesignerDocument
-  const elements = (Array.isArray(s.elements) ? s.elements : []) as DesignElement[]
-  return {
-    templateId: 'legacy', templateName: 'Legacy', orientation: 'portrait',
-    pages: { front: elements, back: [] }, updatedAt: new Date().toISOString(),
-  } as unknown as DesignerDocument
-}
+export const GET = readTemporaryPreview('designer')
 
-export const POST = withAuth(async (req: NextRequest, { userId }) => {
+export const POST = privateOrderRequest(async (req: NextRequest, { userId }) => {
   try {
-    const body = await req.json()
-    const data = PreviewRequestSchema.parse(body)
-    const doc = normalizeDoc(data.designState)
+    const data = PreviewRequestSchema.parse(await req.json().catch(() => null))
+    const doc = normalizeProofDocument(data.designState, data)
+    const { formatId, orientation } = doc
 
-    const formatId: MailFormatId = isMailFormatId(data.formatId)
-      ? data.formatId
-      : isMailFormatId((doc as { formatId?: string }).formatId)
-        ? ((doc as { formatId: string }).formatId as MailFormatId)
-        : 'letter_8_5x11'
-    const orientation = data.orientation ?? doc.orientation ?? 'portrait'
-
-    const recipient: RecipientDTO = { ...emptyRecipient(), ...(data.recipient ?? {}) }
-    const sender: SenderInput = (data.sender ?? {}) as SenderInput
+    const supabase = createClient()
+    const source = data.draft
+    const selected = data.recipient
+    const sample = selected ? await resolveSample({ db: supabase, req, owner: userId }, selected) : undefined
+    if (selected && (!sample || (sample.senderRequired && !source))) return recipientChanged()
+    const recipient = sample?.details ?? emptyRecipient()
+    const verified = source && await designSender(supabase, userId, source.draftId)
+    if (source && (!verified || verified.revision !== source.revision ||
+        verified.sender.contactCardId !== source.senderId)) return senderChanged()
+    const sender: SenderInput = verified?.sender.contactCardData ?? data.sender ?? {}
+    const artwork = verified ? addReturnAddress(doc, verified.sender, postcardColor(doc) === '4/1') : doc
+    if (!artwork) return senderChanged()
     const ctx = buildTokenContext(recipient, sender)
 
-    const bytes = await renderDesignToPdf(doc, ctx, formatId, orientation, {
-      addCropMarks: data.addCropMarks !== false,
+    const files = proofArtwork(req, userId)
+    const { bytes, pageCount, widthIn, heightIn } = await renderDesignPreview(artwork, ctx, formatId, orientation, {
+      addCropMarks: data.addCropMarks !== false, artwork: files, personalizedSample: !!selected,
     })
 
     const previewId = crypto.randomUUID()
     const path = `${userId}/${previewId}.pdf`
-    const supabase = createClient()
+    const binding = verified?.binding(bytes)
+    const file = { owner: userId, id: previewId, bytes, sender: binding }
+    const evidence = selected && sampleMetadata(file, selected)
+    if (evidence && !await currentSample(req, supabase, file, evidence)) return recipientChanged()
+    const issued = Date.now()
+    const publication = await preparePublication(files, {
+      kind: 'designer', owner: userId, id: previewId, pdf: bytes,
+      sender: source && binding ? { id: source.draftId, binding } : undefined,
+    }, issued)
+    const options = { ...previewOptions, metadata: {
+      ...previewOptions.metadata,
+      ...(evidence ? { yls_sample: evidence } : {}),
+      ...(source && binding ? { yls_draft: source.draftId, yls_binding: binding } : {}),
+      ...(publication.marker ? { yls_publication: publication.marker } : {}),
+    } }
     const { error: uploadError } = await supabase.storage
-      .from('design-previews')
-      .upload(path, Buffer.from(bytes), { contentType: 'application/pdf', upsert: true })
-    if (uploadError) throw new Error(uploadError.message)
+      .from(PROOF_BUCKET)
+      .upload(path, Buffer.from(bytes), options)
+    if (uploadError) throw Error('Preview storage unavailable')
+    if (source && (await designSender(supabase, userId, source.draftId))?.binding(bytes) !== binding) {
+      return senderChanged()
+    }
 
-    const { data: pub } = supabase.storage.from('design-previews').getPublicUrl(path)
-
-    const trim = canvasSizePx(formatId, orientation)
-    const bleedIn = MAIL_FORMATS[formatId].bleedIn
-
+    if (evidence && !await currentSample(req, supabase, file, evidence)) return recipientChanged()
+    await publication.confirm()
+    if (evidence) {
+      if (!await currentSample(req, supabase, file, evidence)) return recipientChanged()
+      if (source && (await designSender(supabase, userId, source.draftId))?.binding(bytes) !== binding) {
+        return senderChanged()
+      }
+    }
     return NextResponse.json({
       previewId,
-      pdfUrl: pub.publicUrl,
-      pageCount: 2,
-      widthIn: trim.width / DESIGN_PPI + 2 * bleedIn,
-      heightIn: trim.height / DESIGN_PPI + 2 * bleedIn,
+      pdfUrl: '/api/design/preview?id=' + previewId,
+      pageCount,
+      widthIn,
+      heightIn,
       dpi: 300,
       colorSpace: 'rgb',
-      generatedAt: new Date().toISOString(),
-    })
+      generatedAt: new Date(issued).toISOString(),
+    }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
-    console.error('Design preview generation error:', error)
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: 'Invalid request data', details: error.errors }, { status: 400 })
+    if (error instanceof ArtworkReview || error instanceof TextReview) {
+      return NextResponse.json({ error: error.message }, {
+        status: 400, headers: { 'Cache-Control': 'private, no-store' },
+      })
     }
+    const invalid = error instanceof z.ZodError || error instanceof InvalidArtwork
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Preview generation failed' },
-      { status: 500 },
+      { error: invalid ? 'Check the artwork, size and orientation.' : 'Preview generation failed' },
+      { status: invalid ? 400 : 500, headers: { 'Cache-Control': 'private, no-store' } },
     )
   }
 })

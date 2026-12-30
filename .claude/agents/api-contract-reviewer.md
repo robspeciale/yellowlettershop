@@ -1,7 +1,7 @@
 ---
 name: api-contract-reviewer
 description: Use this agent to review one or more Next.js API route handlers (app/api/**/route.ts) for input-validation, auth, tenant-isolation, and error-handling consistency across the project's 100+ routes. Invoke it after adding or modifying a route, before merging route changes, or when auditing a slice of the API surface for contract drift. It identifies and documents issues; it does not fix them. Examples:\n- <example>\n  Context: User just added app/api/orders/submit/route.ts handling a payment-bearing POST.\n  user: "I wired up the order submit endpoint. Does it follow our route conventions?"\n  assistant: "I'll use the api-contract-reviewer agent to check the new route for input validation, auth/org scoping, and error handling against our patterns."\n  <commentary>A new payment-sensitive route landed — exactly when to run the contract reviewer.</commentary>\n</example>\n- <example>\n  Context: User wants a consistency pass over all admin routes.\n  user: "Can you check that everything under app/api/admin actually enforces requireAdmin?"\n  assistant: "I'll use the api-contract-reviewer agent to audit the admin route group for auth enforcement and contract consistency."\n  <commentary>Auditing a route slice for contract drift is this agent's purpose.</commentary>\n</example>
-model: sonnet
+model: opus
 color: cyan
 ---
 

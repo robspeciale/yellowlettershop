@@ -1,124 +1,34 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { getJob, cancelJob } from '@/lib/jobs/job-queue'
+import type { NextRequest } from 'next/server'
+import { withAuth } from '@/lib/auth/middleware'
+import { privateListResponse } from '@/lib/mailing-lists/paused-routes'
+import { cancelJob, getJob, JobAccessEnded } from '@/lib/jobs/job-queue'
+import { jobId } from '@/lib/jobs/job-mappers'
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { jobId: string } }
-) {
-  try {
-    const { jobId } = params
+type Context = { params: Promise<{ jobId: string }> }
 
-    const supabase = await createSupabaseServerClient()
-    
-    // Get the current user
-    const { data: { user }, error: userError } = await supabase.auth.getUser()
-    if (userError || !user) {
-      return NextResponse.json(
-        { error: 'User not authenticated' },
-        { status: 401 }
-      )
+function endpoint(cancel: boolean) {
+  const handler = withAuth<Context>(async (request, { userId }, context) => {
+    if (cancel && request.method !== 'DELETE') return privateListResponse({ error: 'Use DELETE.' }, 405)
+    const id = jobId.safeParse((await context.params).jobId)
+    if (!id.success) return privateListResponse({ error: 'Choose a job.' }, 400)
+    try {
+      const scope = { request, owner: userId }
+      const job = cancel ? await cancelJob(id.data, scope) : await getJob(id.data, scope)
+      if (!job) return privateListResponse({ error: 'Job unavailable.' }, 404)
+      return privateListResponse({ job }, 200)
+    } catch (error) {
+      if (error instanceof JobAccessEnded) return privateListResponse({ error: 'Authentication required' }, 401)
+      return cancel
+        ? privateListResponse({ error: 'We could not confirm cancellation. Check the saved job.' }, 409)
+        : privateListResponse({ error: 'Job unavailable.' }, 503)
     }
-
-    // Get the job
-    const job = await getJob(jobId)
-
-    if (!job) {
-      return NextResponse.json(
-        { error: 'Job not found' },
-        { status: 404 }
-      )
-    }
-
-    // Check if user owns the job
-    if (job.userId !== user.id) {
-      return NextResponse.json(
-        { error: 'Access denied' },
-        { status: 403 }
-      )
-    }
-    
-    return NextResponse.json({ 
-      success: true, 
-      job: {
-        id: job.id,
-        type: job.type,
-        status: job.status,
-        progress: job.progress,
-        createdAt: job.createdAt,
-        startedAt: job.startedAt,
-        completedAt: job.completedAt,
-        error: job.error,
-        result: job.result,
-        metadata: job.metadata
-      }
-    })
-
-  } catch (error) {
-    console.error('Job get error:', error)
-    return NextResponse.json(
-      { error: 'Failed to get job' },
-      { status: 500 }
-    )
+  })
+  return async (request: NextRequest, context: Context) => {
+    const response = await handler(request, context)
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
   }
 }
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { jobId: string } }
-) {
-  try {
-    const { jobId } = params
-
-    const supabase = await createSupabaseServerClient()
-    
-    // Get the current user
-    const { data: { user }, error: userError } = await supabase.auth.getUser()
-    if (userError || !user) {
-      return NextResponse.json(
-        { error: 'User not authenticated' },
-        { status: 401 }
-      )
-    }
-
-    // Get the job to check ownership
-    const job = await getJob(jobId)
-
-    if (!job) {
-      return NextResponse.json(
-        { error: 'Job not found' },
-        { status: 404 }
-      )
-    }
-
-    // Check if user owns the job
-    if (job.userId !== user.id) {
-      return NextResponse.json(
-        { error: 'Access denied' },
-        { status: 403 }
-      )
-    }
-
-    // Cancel the job
-    const cancelled = await cancelJob(jobId)
-    
-    if (!cancelled) {
-      return NextResponse.json(
-        { error: 'Job cannot be cancelled (already completed or failed)' },
-        { status: 400 }
-      )
-    }
-    
-    return NextResponse.json({ 
-      success: true, 
-      message: 'Job cancelled successfully'
-    })
-
-  } catch (error) {
-    console.error('Job cancel error:', error)
-    return NextResponse.json(
-      { error: 'Failed to cancel job' },
-      { status: 500 }
-    )
-  }
-}
+export const GET = endpoint(false)
+export const DELETE = endpoint(true)

@@ -1,33 +1,29 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import QRCode from "qrcode"
+import { useMemo } from "react"
+import type { QrDesignElement } from "@/types/designer"
+import { qrMargin, qrPath, qrPreview } from "./qr-layout"
 
-interface QrRendererProps {
-  value: string
-  foreground: string
-  background: string
-  alt: string
-}
-
-export function QrRenderer({ value, foreground, background, alt }: QrRendererProps) {
-  const [src, setSrc] = useState("")
-
-  useEffect(() => {
-    let active = true
-    QRCode.toDataURL(value || " ", {
-      margin: 1,
-      color: { dark: foreground, light: background },
-      errorCorrectionLevel: "M",
-    }).then((dataUrl) => {
-      if (active) setSrc(dataUrl)
-    })
-    return () => {
-      active = false
-    }
-  }, [background, foreground, value])
-
-  if (!src) return <div className="h-full w-full bg-white" />
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt} className="h-full w-full" />
+export function QrRenderer({ item }: { item: QrDesignElement }) {
+  // A new value replaces the old symbol in the same render. There is no
+  // previous image or delayed encoder response to recover on failure.
+  const preview = useMemo(() => qrPreview(item), [item])
+  if (item.hidden) return null
+  if (preview.pending) {
+    return (
+      <span role="img" aria-label={preview.message} title={preview.message}
+        className="flex h-full w-full items-center justify-center overflow-hidden bg-white text-xs text-slate-700">
+        QR
+      </span>
+    )
+  }
+  const matrix = preview.encoded.modules
+  const size = matrix.size + 2 * qrMargin
+  return (
+    <svg role="img" aria-label={item.name || "QR code"} width="100%" height="100%"
+      viewBox={`0 0 ${size} ${size}`} preserveAspectRatio="xMidYMid meet">
+      <rect width={size} height={size} fill={preview.light} />
+      <path d={qrPath(matrix)} fill={preview.dark} />
+    </svg>
+  )
 }

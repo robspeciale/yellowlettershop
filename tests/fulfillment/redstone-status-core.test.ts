@@ -33,7 +33,7 @@ describe('mapRedstoneStatus', () => {
   })
 
   it('returns null rather than guessing on anything unrecognised', () => {
-    for (const v of ['', 'on hold', 'cancelled', null, undefined, 42, {}]) {
+    for (const v of ['', 'on hold', 'cancelled', 'constructor', '__proto__', null, undefined, 42, {}]) {
       assert.equal(mapRedstoneStatus(v as unknown), null, `should not map ${JSON.stringify(v)}`)
     }
   })
@@ -49,7 +49,7 @@ describe('extractCallbackFields', () => {
     assert.equal(f.externalOrderId, 'order-123')
     assert.equal(f.status, 'shipped')
     assert.equal(f.trackingNumber, '9400100000000000000000')
-    assert.equal(f.trackingCarrier, 'USPS', 'defaults carrier when tracking is present')
+    assert.equal(f.trackingCarrier, null, 'do not invent the carrier')
   })
 
   it('accepts the field-name variants a vendor might plausibly send', () => {
@@ -78,6 +78,14 @@ describe('extractCallbackFields', () => {
   it('has no dedupe key when the payload identifies nothing', () => {
     assert.equal(extractCallbackFields({}).dedupeKey, null)
     assert.equal(extractCallbackFields({ status: 'Production' }).dedupeKey, null)
+  })
+
+  it('keeps tracking corrections separate and never uses a link as a number', () => {
+    const first = extractCallbackFields({ id: 'o1', status: 'shipped', tracking: '00001' })
+    const update = extractCallbackFields({ id: 'o1', status: 'shipped', tracking: '00002' })
+    assert.notEqual(first.dedupeKey, update.dedupeKey)
+    assert.equal(extractCallbackFields({ tracking: 'https://example.test/track/00001' }).trackingNumber, null)
+    assert.equal(extractCallbackFields({ tracking: 1000000000000001234 }).trackingNumber, null)
   })
 
   it('survives junk without throwing', () => {

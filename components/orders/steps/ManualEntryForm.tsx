@@ -150,10 +150,10 @@ export function ManualEntryForm({ records, onRecordsChange }: ManualEntryFormPro
               <TableRow key={r.id}>
                 <TableCell>{r.firstName} {r.lastName}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">
-                  {r.addressLine1}, {r.city}, {r.state} {r.zipCode}
+                  {r.addressLine1}{r.addressLine2 ? `, ${r.addressLine2}` : ''}, {r.city}, {r.state} {r.zipCode}
                 </TableCell>
                 <TableCell>
-                  <Button variant="ghost" size="icon" onClick={() => handleRemove(r.id)}>
+                  <Button variant="ghost" size="icon" aria-label={`Remove ${r.firstName} ${r.lastName}`} onClick={() => handleRemove(r.id)}>
                     <Trash2 className="h-4 w-4 text-destructive" />
                   </Button>
                 </TableCell>

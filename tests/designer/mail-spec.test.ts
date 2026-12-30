@@ -11,6 +11,7 @@ import {
   canvasSizePx,
   printSizePx,
   specRectsPx,
+  isMailFormatId,
   withFormatId,
   remapElements,
 } from '../../components/designer/mail-spec'
@@ -56,13 +57,18 @@ describe('specRectsPx', () => {
     assert.deepEqual(r.trim, { x: 0, y: 0, w: 400, h: 600 })
     // bleed 0.125in = 12.5px outside the trim on every side
     assert.deepEqual(r.bleed, { x: -12.5, y: -12.5, w: 425, h: 625 })
-    // safe 0.125in = 12.5px inside
-    assert.deepEqual(r.safe, { x: 12.5, y: 12.5, w: 375, h: 575 })
+    assert.deepEqual(r.safe, { x: 25, y: 25, w: 350, h: 550 })
+    assert.deepEqual(specRectsPx('postcard_4x6', 'landscape').safe, { x: 25, y: 25, w: 550, h: 350 })
   })
 
-  it('letter uses a wider safe margin than postcards', () => {
+  it('keeps the letter margin and separates large postcard bleed from copy clearance', () => {
     const letter = specRectsPx('letter_8_5x11', 'portrait')
-    assert.ok(letter.safe.x > 12.5, 'letter safe inset > postcard 12.5')
+    assert.ok(letter.safe.x > 12.5)
+    for (const format of ['postcard_6x9', 'postcard_6x11'] as const) {
+      const { bleed, safe, trim } = specRectsPx(format, 'landscape')
+      assert.deepEqual(bleed, { x: -12.5, y: -12.5, w: trim.w + 25, h: trim.h + 25 })
+      assert.deepEqual(safe, { x: 25, y: 25, w: trim.w - 50, h: trim.h - 50 })
+    }
   })
 })
 
@@ -76,9 +82,12 @@ describe('withFormatId (back-compat, no reflow)', () => {
     const out = withFormatId({ formatId: 'postcard_6x9' })
     assert.equal(out.formatId, 'postcard_6x9')
   })
-  it('replaces an invalid formatId with the legacy fallback', () => {
-    const out = withFormatId({ formatId: 'bogus' as never })
-    assert.equal(out.formatId, 'letter_8_5x11')
+  it('holds explicitly invalid and inherited sizes instead of making another product', () => {
+    for (const value of ['bogus', 'constructor', '__proto__', 'toString', '', null, undefined, 0]) {
+      assert.equal(isMailFormatId(value), false)
+      assert.throws(() => withFormatId({ formatId: value }), /size/i)
+    }
+    assert.throws(() => withFormatId(Object.create({ formatId: 'postcard_4x6' })), /size/i)
   })
 })
 

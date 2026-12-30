@@ -1,83 +1,48 @@
-'use client';
+'use client'
 
-import Link from 'next/link';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
+import Link from 'next/link'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import type { RecordedPayments } from '@/lib/admin/dashboard-contract'
+import { displayCost } from '@/lib/admin/history-contract'
 
-interface TopCustomer {
-  userId: string;
-  fullName: string | null;
-  email: string | null;
-  orderCount: number;
-  totalSpent: number;
-}
+type Props={customers:RecordedPayments['topCustomers']}
 
-interface TopCustomersTableProps {
-  customers: TopCustomer[];
-  isLoading: boolean;
-}
-
-export function TopCustomersTable({ customers, isLoading }: TopCustomersTableProps) {
+export function TopCustomersTable({customers}:Props) {
   return (
-    <Card className="relative overflow-hidden">
-      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-red-500/60 via-red-500/20 to-transparent" />
+    <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-sm font-medium uppercase tracking-widest text-muted-foreground/70">
-          Top Customers by Revenue
-        </CardTitle>
+        <h3 className="text-sm font-semibold">Top customers by recorded net captures</h3>
       </CardHeader>
       <CardContent>
-        {isLoading ? (
-          <p className="text-sm text-muted-foreground py-8 text-center">Loading...</p>
-        ) : customers.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-8 text-center">No customer data yet.</p>
+        {!customers.length ? (
+          <p className="py-4 text-sm text-muted-foreground">No customer totals to show.</p>
         ) : (
-          <div className="space-y-3">
-            {customers.map((customer, i) => (
-              <Link
-                key={customer.userId}
-                href={`/dashboard/admin/users/${customer.userId}`}
-                className="flex items-center gap-3 p-2 -mx-2 rounded-md hover:bg-muted/50 transition-colors group"
-              >
-                {/* Rank */}
-                <span className={`w-6 text-center font-bold tabular-nums text-sm ${
-                  i === 0 ? 'text-amber-500' : i === 1 ? 'text-muted-foreground/70' : i === 2 ? 'text-orange-700' : 'text-muted-foreground/40'
-                }`}>
-                  {i + 1}
-                </span>
-
-                {/* Avatar */}
-                <Avatar className="h-8 w-8">
-                  <AvatarFallback className="text-xs bg-muted">
-                    {(customer.fullName ?? customer.email ?? '?')[0].toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-
-                {/* Info */}
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate group-hover:text-red-500 transition-colors">
-                    {customer.fullName ?? 'Unknown'}
-                  </p>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {customer.email ?? customer.userId.slice(0, 8)}
-                  </p>
-                </div>
-
-                {/* Stats */}
-                <div className="text-right shrink-0">
-                  <p className="text-sm font-bold tabular-nums">
-                    ${customer.totalSpent.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </p>
-                  <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                    {customer.orderCount} order{customer.orderCount !== 1 ? 's' : ''}
-                  </Badge>
-                </div>
-              </Link>
+          <ol className="space-y-2">
+            {customers.map((customer,i)=>(
+              <li key={customer.userId}>
+                <Link href={'/dashboard/admin/users/'+customer.userId} prefetch={false}
+                  className="flex flex-wrap items-center gap-3 rounded-md p-2 text-sm hover:bg-muted">
+                  <span className="w-5 text-center font-semibold tabular-nums">{i+1}</span>
+                  <Avatar className="hidden h-8 w-8 sm:flex" aria-hidden="true">
+                    <AvatarFallback>{customer.fullName?.[0]?.toUpperCase() || '?'}</AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words font-medium">{customer.fullName || 'Profile unavailable'}</p>
+                    <p className="text-xs text-muted-foreground">Account {customer.userId.slice(0,8)}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-semibold tabular-nums">{displayCost(customer.totalSpent)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {customer.orderCount} {customer.orderCount===1?'capture':'captures'}
+                    </p>
+                  </div>
+                </Link>
+              </li>
             ))}
-          </div>
+          </ol>
         )}
       </CardContent>
     </Card>
-  );
+  )
 }

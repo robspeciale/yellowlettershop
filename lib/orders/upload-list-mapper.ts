@@ -7,6 +7,9 @@
 // (the table's jsonb extras column). Kept pure so it is unit-testable without
 // a DB or network.
 
+import { parse } from 'csv-parse/browser/esm/sync'
+import { uploadObjects } from './upload-headers'
+
 /** YLS field key -> real mailing_list_records column. */
 const FIELD_TO_COLUMN: Record<string, string> = {
   first_name: 'first_name',
@@ -112,6 +115,7 @@ export function mapRowToRecord(
 
   for (const [field, sourceCol] of Object.entries(mappedFields)) {
     if (!sourceCol) continue
+    if (!Object.hasOwn(FIELD_TO_COLUMN, field)) continue
     const column = FIELD_TO_COLUMN[field]
     if (!column) continue
     consumedSourceCols.add(sourceCol)
@@ -200,66 +204,8 @@ export function dbRecordToAccuzip(
   }
 }
 
-/**
- * Minimal RFC-4180-ish CSV parser: handles quoted fields, escaped quotes
- * (""), and commas/newlines inside quotes. Returns objects keyed by header.
- * Used to re-parse the full uploaded file client-side (the wizard preview only
- * holds the first 10 rows).
- */
+/** Use the same strict headings and quoted fields as the upload preview. */
 export function parseCsv(text: string): Record<string, string>[] {
-  const rows = parseCsvRows(text)
-  if (rows.length === 0) return []
-  const headers = rows[0].map((h) => h.trim())
-  const out: Record<string, string>[] = []
-  for (let i = 1; i < rows.length; i++) {
-    const cells = rows[i]
-    if (cells.length === 1 && cells[0] === '') continue
-    const record: Record<string, string> = {}
-    headers.forEach((header, idx) => {
-      record[header] = cells[idx] ?? ''
-    })
-    out.push(record)
-  }
-  return out
-}
-
-function parseCsvRows(text: string): string[][] {
-  const rows: string[][] = []
-  let field = ''
-  let row: string[] = []
-  let inQuotes = false
-  const normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
-
-  for (let i = 0; i < normalized.length; i++) {
-    const char = normalized[i]
-    if (inQuotes) {
-      if (char === '"') {
-        if (normalized[i + 1] === '"') {
-          field += '"'
-          i++
-        } else {
-          inQuotes = false
-        }
-      } else {
-        field += char
-      }
-    } else if (char === '"') {
-      inQuotes = true
-    } else if (char === ',') {
-      row.push(field)
-      field = ''
-    } else if (char === '\n') {
-      row.push(field)
-      rows.push(row)
-      field = ''
-      row = []
-    } else {
-      field += char
-    }
-  }
-  if (field !== '' || row.length > 0) {
-    row.push(field)
-    rows.push(row)
-  }
-  return rows
+  const rows: string[][] = parse(text, { bom: true, skip_empty_lines: true })
+  return rows.length ? uploadObjects(rows) : []
 }

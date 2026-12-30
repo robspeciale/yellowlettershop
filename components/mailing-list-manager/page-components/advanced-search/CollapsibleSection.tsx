@@ -1,46 +1,27 @@
-'use client';
+'use client'
 
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible';
-import { Badge } from '@/components/ui/badge';
-import { ChevronDown, ChevronUp } from 'lucide-react';
-import type { CollapsibleSectionProps } from './types';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Badge } from '@/components/ui/badge'
+import { ChevronDown, ChevronUp } from 'lucide-react'
+import type { CollapsibleSectionProps } from './types'
 
-export const CollapsibleSection = ({
-  title,
-  icon: Icon,
-  isOpen,
-  onToggle,
-  badge,
-  children,
-}: CollapsibleSectionProps) => {
+export const selectClass = 'h-10 min-w-0 max-w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring'
+
+export function CollapsibleSection({
+  title, icon: Icon, isOpen, onToggle, badge, children,
+}: CollapsibleSectionProps) {
+  const Chevron = isOpen ? ChevronUp : ChevronDown
   return (
-    <Collapsible open={isOpen}>
-      <CollapsibleTrigger
-        onClick={onToggle}
-        className='flex items-center justify-between w-full p-2 hover:bg-accent rounded-md transition-colors'
-      >
-        <div className='flex items-center gap-2'>
-          <Icon className='h-4 w-4' />
-          <h4 className='font-semibold'>{title}</h4>
-          {badge !== undefined && badge !== null && badge !== 0 && (
-            <Badge variant='outline' className='ml-2'>
-              {badge}
-            </Badge>
-          )}
-        </div>
-        {isOpen ? (
-          <ChevronUp className='h-4 w-4' />
-        ) : (
-          <ChevronDown className='h-4 w-4' />
-        )}
+    <Collapsible open={isOpen} onOpenChange={onToggle} className="min-w-0">
+      <CollapsibleTrigger type="button" className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+        <Icon aria-hidden className="h-4 w-4 shrink-0" />
+        <span className="text-sm font-semibold">{title}</span>
+        {!!badge && <Badge variant="outline">{badge}</Badge>}
+        <Chevron aria-hidden className="ml-auto h-4 w-4 shrink-0" />
       </CollapsibleTrigger>
-      <CollapsibleContent className='pt-2'>
+      <CollapsibleContent className="space-y-2 pt-2">
         {children}
       </CollapsibleContent>
     </Collapsible>
-  );
-};
+  )
+}

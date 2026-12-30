@@ -1,88 +1,70 @@
 "use client"
 
-import React, { useState, useEffect } from 'react'
+import React, { useEffect } from 'react'
 import { OrderStepProps, MailingOptionsConfig } from '@/types/orders'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
-import { 
-  Truck, 
-  Mail, 
-  Package, 
-  MapPin, 
-  CreditCard,
+import {
+  Truck,
+  Mail,
+  MapPin,
   Info,
-  CheckCircle,
   AlertCircle,
-  Clock,
   Ruler,
-  DollarSign,
   Calculator
 } from 'lucide-react'
 import { useOrderWorkflow } from '../OrderProvider'
-import { useToast } from '@/components/ui/use-toast'
+import { MAIL_FORMATS, isMailFormatId } from '@/components/designer/mail-spec'
+import { bulkPostageMinimum, eligiblePostage } from '@/lib/orders/pricing'
 
-export function MailingOptionsStep({ orderState }: OrderStepProps) {
-  const { updateOrderState, nextStep, previousStep } = useOrderWorkflow()
-  const { toast } = useToast()
-  const [shippingAddress, setShippingAddress] = useState({
-    address_line_1: '',
-    address_line_2: '',
-    city: '',
-    state: '',
-    zip_code: ''
-  })
-  const [pricingEstimate, setPricingEstimate] = useState<any>(null)
-  const [isCalculatingPricing, setIsCalculatingPricing] = useState(false)
+export function MailingOptionsStep({ orderState, onNext }: OrderStepProps) {
+  const { updateOrderState, previousStep, estimate } = useOrderWorkflow()
+  const format = (orderState.designAndContent?.design ?? orderState.design)?.designJson?.formatId
+  const designFormat = isMailFormatId(format) ? format : undefined
+  const validation = orderState.accuzipValidation ?? orderState.addressValidation
+  const count = validation?.deliverableRecords ?? 0
+  const minimum = bulkPostageMinimum(designFormat)
+  const validPostage = eligiblePostage(orderState.mailingOptions?.postageType, count, designFormat)
+  const { price: pricingEstimate, error: priceError, pending: isCalculatingPricing } = estimate
+  const contact = (orderState.designAndContent?.contactCard ?? orderState.contactCard)?.contactCardData
+  const shippingAddress = orderState.mailingOptions?.shippingAddress ?? {
+    address_line_1: '', address_line_2: '', city: '', state: '', zip_code: '',
+  }
 
-  // Spread base for partial updates — required fields are always overwritten by
-  // the handler (service-level change) or guarded by render conditions that only
-  // appear once a service level is selected, so these fallbacks are never the
-  // persisted runtime values.
   const baseOptions: MailingOptionsConfig =
     orderState.mailingOptions ?? { serviceLevel: 'full_service', includePostage: false }
 
   // Load user's default shipping address if available
   useEffect(() => {
-    if (orderState.contactCard?.contactCardData) {
-      setShippingAddress({
-        address_line_1: orderState.contactCard.contactCardData.address.address_line_1,
-        address_line_2: orderState.contactCard.contactCardData.address.address_line_2 || '',
-        city: orderState.contactCard.contactCardData.address.city,
-        state: orderState.contactCard.contactCardData.address.state,
-        zip_code: orderState.contactCard.contactCardData.address.zip_code
+    if (contact && !orderState.mailingOptions && designFormat) {
+      updateOrderState({
+        mailingOptions: {
+          serviceLevel: 'full_service',
+          includePostage: true,
+          postageType: 'first_class_forever',
+          mailPieceFormat: designFormat,
+          paperStock: 'standard_14pt',
+          finish: 'matte',
+          shippingAddress: contact.address
+        }
       })
-      
-      // Auto-update if no mailing options set yet
-      if (!orderState.mailingOptions) {
-        updateOrderState({
-          mailingOptions: {
-            serviceLevel: 'full_service',
-            includePostage: true,
-            postageType: 'first_class_forever',
-            mailPieceFormat: 'postcard_4x6',
-            paperStock: 'standard_14pt',
-            finish: 'matte',
-            shippingAddress: orderState.contactCard.contactCardData.address
-          }
-        })
-      }
     }
-  }, [orderState.contactCard])
+  }, [contact, orderState.mailingOptions, designFormat, updateOrderState])
 
-  const handleServiceLevelChange = (serviceLevel: 'full_service' | 'ship_processed' | 'print_only') => {
+  const chooseFullService = () => {
     updateOrderState({
       mailingOptions: {
         ...baseOptions,
-        serviceLevel,
-        // Reset postage/shipping options based on service level
-        includePostage: serviceLevel === 'full_service',
-        shippingAddress: serviceLevel === 'print_only' ? undefined : shippingAddress
+        serviceLevel: 'full_service',
+        includePostage: true,
+        mailPieceFormat: designFormat,
+        paperStock: baseOptions.paperStock ?? 'standard_14pt',
+        finish: baseOptions.finish ?? 'matte',
+        shippingAddress,
       }
     })
   }
@@ -91,10 +73,10 @@ export function MailingOptionsStep({ orderState }: OrderStepProps) {
     updateOrderState({
       mailingOptions: {
         ...baseOptions,
+        includePostage: true,
         postageType
       }
     })
-    calculatePricing()
   }
 
   const handleFormatChange = (field: string, value: string) => {
@@ -104,324 +86,92 @@ export function MailingOptionsStep({ orderState }: OrderStepProps) {
         [field]: value
       }
     })
-    calculatePricing()
-  }
-
-  const calculatePricing = async () => {
-    if (!orderState.accuzipValidation?.deliverableRecords) return
-    
-    setIsCalculatingPricing(true)
-    try {
-      const response = await fetch('/api/orders/calculate-pricing', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mailingOptions: orderState.mailingOptions,
-          recordCount: orderState.accuzipValidation.deliverableRecords
-        })
-      })
-      
-      if (response.ok) {
-        const pricing = await response.json()
-        setPricingEstimate(pricing)
-      }
-    } catch (error) {
-      console.error('Pricing calculation error:', error)
-    } finally {
-      setIsCalculatingPricing(false)
-    }
-  }
-
-  // Calculate pricing when component mounts or key options change
-  useEffect(() => {
-    if (orderState.mailingOptions && orderState.accuzipValidation?.deliverableRecords) {
-      calculatePricing()
-    }
-  }, [orderState.mailingOptions?.serviceLevel, orderState.accuzipValidation?.deliverableRecords])
-
-  const handleIncludePostageChange = (includePostage: boolean) => {
-    updateOrderState({
-      mailingOptions: {
-        ...baseOptions,
-        includePostage,
-        postageType: includePostage ? 'first_class_forever' : undefined
-      }
-    })
   }
 
   const handleShippingAddressChange = (field: string, value: string) => {
-    const updatedAddress = { ...shippingAddress, [field]: value }
-    setShippingAddress(updatedAddress)
-    
     updateOrderState({
-      mailingOptions: {
-        ...baseOptions,
-        shippingAddress: updatedAddress
-      }
+      mailingOptions: { ...baseOptions, shippingAddress: { ...shippingAddress, [field]: value } }
     })
   }
 
   const useContactCardAddress = () => {
-    if (orderState.contactCard?.contactCardData) {
-      const contactAddress = orderState.contactCard.contactCardData.address
-      setShippingAddress({
-        address_line_1: contactAddress.address_line_1,
-        address_line_2: contactAddress.address_line_2 || '',
-        city: contactAddress.city,
-        state: contactAddress.state,
-        zip_code: contactAddress.zip_code
-      })
-      
-      updateOrderState({
-        mailingOptions: {
-          ...baseOptions,
-          shippingAddress: contactAddress
-        }
-      })
+    if (contact?.address) {
+      updateOrderState({ mailingOptions: { ...baseOptions, shippingAddress: contact.address } })
     }
   }
 
-  const canProceed = () => {
-    if (!orderState.mailingOptions?.serviceLevel) return false
-    
-    const { 
-      serviceLevel, 
-      includePostage, 
-      shippingAddress: shipping,
-      mailPieceFormat,
-      paperStock,
-      finish
-    } = orderState.mailingOptions
-    
-    // For print_only, no additional requirements
-    if (serviceLevel === 'print_only') return true
-    
-    // For ship_processed and full_service, need format options
-    if (serviceLevel === 'ship_processed' || serviceLevel === 'full_service') {
-      if (!mailPieceFormat || !paperStock || !finish) return false
-      
-      // Need shipping address
-      if (!shipping?.address_line_1 || !shipping?.city || !shipping?.state || !shipping?.zip_code) {
-        return false
-      }
-    }
-    
-    // For full_service, postage is required
-    if (serviceLevel === 'full_service' && !includePostage) return false
-    
-    return true
-  }
-
-  const getServiceDescription = (service: string) => {
-    switch (service) {
-      case 'full_service':
-        return 'We handle everything: printing, postage, and mailing'
-      case 'ship_processed':
-        return 'We print and ship to you for local mailing'
-      case 'print_only':
-        return 'Digital files only - you handle printing and mailing'
-      default:
-        return ''
-    }
-  }
-
+  const fullService = orderState.mailingOptions?.serviceLevel === 'full_service'
   const getPostageDescription = (type: string) => {
     switch (type) {
       case 'first_class_forever':
-        return 'Standard First-Class Forever stamps ($0.73 each)'
+        return 'No minimum quantity for this option. Availability depends on your design.'
       case 'first_class_discounted':
-        return 'Discounted First-Class postage (requires 200+ pieces, ~$0.60 each)'
       case 'standard':
-        return 'Standard/Marketing Mail (bulk rates, 3-10 day delivery, ~$0.25 each)'
+        return minimum ? `Requires at least ${minimum} deliverable pieces and an available rate` : 'Choose a design size first'
       default:
         return ''
-    }
-  }
-
-  const getFormatDescription = (format: string) => {
-    switch (format) {
-      case 'postcard_4x6':
-        return '4" x 6" postcard - Most economical option'
-      case 'postcard_5x7':
-        return '5" x 7" postcard - Larger format for more impact'
-      case 'letter_8_5x11':
-        return '8.5" x 11" letter - Full page format'
-      case 'letter_folded':
-        return '8.5" x 11" folded - Bi-fold or tri-fold options'
-      default:
-        return ''
-    }
-  }
-
-  const getEstimatedDelivery = () => {
-    if (!orderState.mailingOptions?.serviceLevel) return null
-    
-    const businessDays = {
-      'full_service': { min: 5, max: 7 },
-      'ship_processed': { min: 2, max: 3 },
-      'print_only': { min: 0, max: 1 }
-    }[orderState.mailingOptions.serviceLevel]
-    
-    if (!businessDays) return null
-    
-    const startDate = new Date()
-    const endDate = new Date()
-    endDate.setDate(startDate.getDate() + businessDays.max)
-    
-    return {
-      text: businessDays.min === businessDays.max 
-        ? `${businessDays.min} business day${businessDays.min === 1 ? '' : 's'}`
-        : `${businessDays.min}-${businessDays.max} business days`,
-      date: endDate.toLocaleDateString()
     }
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6 break-words">
       <div className="text-center">
         <h2 className="text-3xl font-bold text-gray-900 mb-2">Mailing Options</h2>
         <p className="text-gray-600">
-          Choose how you want your mail pieces processed and delivered
+          Review the paper, finish and postage for your mailing.
         </p>
       </div>
 
-      {/* Service Level Selection */}
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center space-x-2">
+        <CardHeader className="p-4 sm:p-6">
+          <CardTitle className="flex items-center gap-2">
             <Truck className="h-5 w-5" />
-            <span>Service Level</span>
+            <span>Full Service Mailing</span>
           </CardTitle>
           <CardDescription>
-            Select the level of service you need for your mailing campaign
+            We check availability and prices for each full-service mailing. Other services are paused.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <RadioGroup 
-            value={orderState.mailingOptions?.serviceLevel || ''}
-            onValueChange={handleServiceLevelChange}
-          >
-            <div className="space-y-4">
-              {/* Full Service */}
-              <div className="flex items-start space-x-3 p-4 border rounded-lg hover:bg-gray-50">
-                <RadioGroupItem value="full_service" id="full_service" className="mt-1" />
-                <div className="flex-1">
-                  <Label htmlFor="full_service" className="text-base font-medium cursor-pointer">
-                    Full Service Mailing
-                  </Label>
-                  <p className="text-sm text-gray-600 mt-1">
-                    {getServiceDescription('full_service')}
-                  </p>
-                  <div className="flex items-center space-x-4 mt-2">
-                    <Badge variant="secondary">Printing Included</Badge>
-                    <Badge variant="secondary">Postage Included</Badge>
-                    <Badge variant="secondary">USPS Drop-off</Badge>
-                  </div>
-                </div>
-              </div>
-
-              {/* Ship Processed */}
-              <div className="flex items-start space-x-3 p-4 border rounded-lg hover:bg-gray-50">
-                <RadioGroupItem value="ship_processed" id="ship_processed" className="mt-1" />
-                <div className="flex-1">
-                  <Label htmlFor="ship_processed" className="text-base font-medium cursor-pointer">
-                    Ship Processed
-                  </Label>
-                  <p className="text-sm text-gray-600 mt-1">
-                    {getServiceDescription('ship_processed')}
-                  </p>
-                  <div className="flex items-center space-x-4 mt-2">
-                    <Badge variant="secondary">Printing Included</Badge>
-                    <Badge variant="outline">Shipping to You</Badge>
-                    <Badge variant="outline">You Mail Locally</Badge>
-                  </div>
-                </div>
-              </div>
-
-              {/* Print Only */}
-              <div className="flex items-start space-x-3 p-4 border rounded-lg hover:bg-gray-50">
-                <RadioGroupItem value="print_only" id="print_only" className="mt-1" />
-                <div className="flex-1">
-                  <Label htmlFor="print_only" className="text-base font-medium cursor-pointer">
-                    Print-Ready Files Only
-                  </Label>
-                  <p className="text-sm text-gray-600 mt-1">
-                    {getServiceDescription('print_only')}
-                  </p>
-                  <div className="flex items-center space-x-4 mt-2">
-                    <Badge variant="outline">Digital Download</Badge>
-                    <Badge variant="outline">DIY Printing</Badge>
-                    <Badge variant="outline">DIY Mailing</Badge>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </RadioGroup>
-        </CardContent>
+        {!fullService && (
+          <CardContent className="px-4 sm:px-6">
+            {orderState.mailingOptions && (
+              <p role="status" className="mb-3 text-sm">Your saved service is unavailable. You can keep this draft or change the service.</p>
+            )}
+            <Button className="h-auto whitespace-normal" disabled={!designFormat} onClick={chooseFullService}>Choose full service</Button>
+          </CardContent>
+        )}
       </Card>
 
       {/* Mail Piece Format & Options */}
-      {(orderState.mailingOptions?.serviceLevel === 'full_service' || 
-        orderState.mailingOptions?.serviceLevel === 'ship_processed') && (
+      {fullService && (
         <Card>
-          <CardHeader>
+          <CardHeader className="p-4 sm:p-6">
             <CardTitle className="flex items-center space-x-2">
               <Ruler className="h-5 w-5" />
               <span>Mail Piece Format</span>
             </CardTitle>
             <CardDescription>
-              Choose the size and format for your mail pieces
+              To change the size, edit your design.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
-            {/* Format Selection */}
+          <CardContent className="space-y-6 px-4 sm:px-6">
             <div>
-              <Label className="text-base font-medium mb-3 block">Format & Size</Label>
-              <RadioGroup 
-                value={orderState.mailingOptions?.mailPieceFormat || 'postcard_4x6'}
-                onValueChange={(value) => handleFormatChange('mailPieceFormat', value)}
-              >
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="flex items-center space-x-2 p-3 border rounded hover:bg-gray-50">
-                    <RadioGroupItem value="postcard_4x6" id="postcard_4x6" />
-                    <Label htmlFor="postcard_4x6" className="cursor-pointer flex-1">
-                      <div className="font-medium">4" x 6" Postcard</div>
-                      <div className="text-sm text-gray-600">{getFormatDescription('postcard_4x6')}</div>
-                    </Label>
-                  </div>
-                  
-                  <div className="flex items-center space-x-2 p-3 border rounded hover:bg-gray-50">
-                    <RadioGroupItem value="postcard_5x7" id="postcard_5x7" />
-                    <Label htmlFor="postcard_5x7" className="cursor-pointer flex-1">
-                      <div className="font-medium">5" x 7" Postcard</div>
-                      <div className="text-sm text-gray-600">{getFormatDescription('postcard_5x7')}</div>
-                    </Label>
-                  </div>
-                  
-                  <div className="flex items-center space-x-2 p-3 border rounded hover:bg-gray-50">
-                    <RadioGroupItem value="letter_8_5x11" id="letter_8_5x11" />
-                    <Label htmlFor="letter_8_5x11" className="cursor-pointer flex-1">
-                      <div className="font-medium">8.5" x 11" Letter</div>
-                      <div className="text-sm text-gray-600">{getFormatDescription('letter_8_5x11')}</div>
-                    </Label>
-                  </div>
-                  
-                  <div className="flex items-center space-x-2 p-3 border rounded hover:bg-gray-50">
-                    <RadioGroupItem value="letter_folded" id="letter_folded" />
-                    <Label htmlFor="letter_folded" className="cursor-pointer flex-1">
-                      <div className="font-medium">Folded Letter</div>
-                      <div className="text-sm text-gray-600">{getFormatDescription('letter_folded')}</div>
-                    </Label>
-                  </div>
-                </div>
-              </RadioGroup>
+              <Label>Format & Size</Label>
+              <p>{designFormat ? MAIL_FORMATS[designFormat].label : 'Save a design with a valid size.'}</p>
+              {designFormat && baseOptions.mailPieceFormat !== designFormat && (
+                <Button variant="outline" className="mt-2 h-auto whitespace-normal"
+                  onClick={() => handleFormatChange('mailPieceFormat', designFormat)}>
+                  Use saved design size
+                </Button>
+              )}
             </div>
-            
+
             {/* Paper Stock */}
             <div>
               <Label className="text-base font-medium mb-3 block">Paper Stock</Label>
-              <RadioGroup 
-                value={orderState.mailingOptions?.paperStock || 'standard_14pt'}
+              <RadioGroup
+                aria-label="Paper stock"
+                value={orderState.mailingOptions?.paperStock ?? ''}
                 onValueChange={(value) => handleFormatChange('paperStock', value)}
               >
                 <div className="space-y-2">
@@ -432,47 +182,48 @@ export function MailingOptionsStep({ orderState }: OrderStepProps) {
                       <span className="text-sm text-gray-600 ml-2">Standard thickness</span>
                     </Label>
                   </div>
-                  
+
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="premium_16pt" id="premium_16pt" />
                     <Label htmlFor="premium_16pt" className="cursor-pointer">
                       <span className="font-medium">16pt Cardstock</span>
-                      <span className="text-sm text-gray-600 ml-2">Premium thickness (+$0.05/piece)</span>
+                      <span className="text-sm text-gray-600 ml-2">Premium thickness</span>
                     </Label>
                   </div>
-                  
+
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="luxury_18pt" id="luxury_18pt" />
                     <Label htmlFor="luxury_18pt" className="cursor-pointer">
                       <span className="font-medium">18pt Cardstock</span>
-                      <span className="text-sm text-gray-600 ml-2">Luxury thickness (+$0.10/piece)</span>
+                      <span className="text-sm text-gray-600 ml-2">Luxury thickness</span>
                     </Label>
                   </div>
                 </div>
               </RadioGroup>
             </div>
-            
+
             {/* Finish Options */}
             <div>
               <Label className="text-base font-medium mb-3 block">Finish</Label>
-              <RadioGroup 
-                value={orderState.mailingOptions?.finish || 'matte'}
+              <RadioGroup
+                aria-label="Finish"
+                value={orderState.mailingOptions?.finish ?? ''}
                 onValueChange={(value) => handleFormatChange('finish', value)}
               >
                 <div className="grid gap-2 sm:grid-cols-3">
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="matte" id="matte" />
-                    <Label htmlFor="matte" className="cursor-pointer">Matte</Label>
+                    <Label htmlFor="matte" className="cursor-pointer">Non-gloss (matte)</Label>
                   </div>
-                  
+
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="gloss" id="gloss" />
-                    <Label htmlFor="gloss" className="cursor-pointer">Gloss (+$0.02/piece)</Label>
+                    <Label htmlFor="gloss" className="cursor-pointer">Gloss</Label>
                   </div>
-                  
+
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="uv_coating" id="uv_coating" />
-                    <Label htmlFor="uv_coating" className="cursor-pointer">UV Coating (+$0.05/piece)</Label>
+                    <Label htmlFor="uv_coating" className="cursor-pointer">UV Coating</Label>
                   </div>
                 </div>
               </RadioGroup>
@@ -484,7 +235,7 @@ export function MailingOptionsStep({ orderState }: OrderStepProps) {
       {/* Postage Options - Only show for full_service */}
       {orderState.mailingOptions?.serviceLevel === 'full_service' && (
         <Card>
-          <CardHeader>
+          <CardHeader className="p-4 sm:p-6">
             <CardTitle className="flex items-center space-x-2">
               <Mail className="h-5 w-5" />
               <span>Postage Options</span>
@@ -493,159 +244,129 @@ export function MailingOptionsStep({ orderState }: OrderStepProps) {
               Select the postage type for your mail pieces
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center space-x-2">
-              <Checkbox 
-                id="include-postage"
-                checked={orderState.mailingOptions?.includePostage || false}
-                onCheckedChange={handleIncludePostageChange}
-              />
-              <Label htmlFor="include-postage" className="font-medium">
-                Include postage (required for full service)
-              </Label>
-            </div>
-
-            {orderState.mailingOptions?.includePostage && (
-              <RadioGroup 
-                value={orderState.mailingOptions?.postageType || ''}
-                onValueChange={handlePostageTypeChange}
-              >
-                <div className="space-y-3 ml-6">
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="first_class_forever" id="forever" />
-                    <Label htmlFor="forever" className="cursor-pointer">
-                      <div>
-                        <div className="font-medium">First-Class Forever Stamps</div>
-                        <div className="text-sm text-gray-600">
-                          {getPostageDescription('first_class_forever')}
-                        </div>
+          <CardContent className="space-y-4 px-4 sm:px-6">
+            <RadioGroup
+              aria-label="Postage type"
+              value={validPostage && orderState.mailingOptions?.includePostage ? orderState.mailingOptions?.postageType : ''}
+              onValueChange={handlePostageTypeChange}
+            >
+              <div className="space-y-3 sm:ml-6">
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="first_class_forever" id="forever" disabled={!eligiblePostage('first_class_forever', count, designFormat)} />
+                  <Label htmlFor="forever" className="cursor-pointer">
+                    <div>
+                      <div className="font-medium">First-Class Forever Stamps</div>
+                      <div className="text-sm text-gray-600">
+                        {getPostageDescription('first_class_forever')}
                       </div>
-                    </Label>
-                  </div>
-
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="first_class_discounted" id="discounted" />
-                    <Label htmlFor="discounted" className="cursor-pointer">
-                      <div>
-                        <div className="font-medium">First-Class Discounted</div>
-                        <div className="text-sm text-gray-600">
-                          {getPostageDescription('first_class_discounted')}
-                        </div>
-                      </div>
-                    </Label>
-                  </div>
-
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="standard" id="standard" />
-                    <Label htmlFor="standard" className="cursor-pointer">
-                      <div>
-                        <div className="font-medium">Standard Mail</div>
-                        <div className="text-sm text-gray-600">
-                          {getPostageDescription('standard')}
-                        </div>
-                      </div>
-                    </Label>
-                  </div>
+                    </div>
+                  </Label>
                 </div>
-              </RadioGroup>
-            )}
+
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="first_class_discounted" id="discounted" disabled={!eligiblePostage('first_class_discounted', count, designFormat)} />
+                  <Label htmlFor="discounted" className="cursor-pointer">
+                    <div>
+                      <div className="font-medium">First-Class Discounted</div>
+                      <div className="text-sm text-gray-600">
+                        {getPostageDescription('first_class_discounted')}
+                      </div>
+                    </div>
+                  </Label>
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="standard" id="standard" disabled={!eligiblePostage('standard', count, designFormat)} />
+                  <Label htmlFor="standard" className="cursor-pointer">
+                    <div>
+                      <div className="font-medium">Standard Mail</div>
+                      <div className="text-sm text-gray-600">
+                        {getPostageDescription('standard')}
+                      </div>
+                    </div>
+                  </Label>
+                </div>
+              </div>
+            </RadioGroup>
           </CardContent>
         </Card>
       )}
 
       {/* Pricing Estimate */}
+      {priceError && (
+        <Alert variant="destructive">
+          <AlertDescription>{priceError}</AlertDescription>
+          {estimate.retry && (
+            <Button type="button" variant="outline" className="mt-3 text-foreground" onClick={estimate.retry}>
+              Retry estimate
+            </Button>
+          )}
+        </Alert>
+      )}
+      {isCalculatingPricing && <p role="status">Checking the price for this mailing…</p>}
       {pricingEstimate && (
         <Card>
-          <CardHeader>
+          <CardHeader className="p-4 sm:p-6">
             <CardTitle className="flex items-center space-x-2">
               <Calculator className="h-5 w-5" />
               <span>Pricing Estimate</span>
             </CardTitle>
             <CardDescription>
-              Estimated costs for {orderState.accuzipValidation?.deliverableRecords || 0} deliverable pieces
+              Estimated cost for {pricingEstimate.recordCount === 1 ? 'one piece' : `${pricingEstimate.recordCount} pieces`}
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            {isCalculatingPricing ? (
-              <div className="flex items-center space-x-2 text-gray-600">
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-                <span>Calculating pricing...</span>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Printing:</span>
-                      <span className="font-medium">${pricingEstimate.printing?.toFixed(2)}</span>
-                    </div>
-                    {pricingEstimate.postage && (
-                      <div className="flex justify-between">
-                        <span className="text-gray-600">Postage:</span>
-                        <span className="font-medium">${pricingEstimate.postage?.toFixed(2)}</span>
-                      </div>
-                    )}
-                    {pricingEstimate.shipping && (
-                      <div className="flex justify-between">
-                        <span className="text-gray-600">Shipping:</span>
-                        <span className="font-medium">${pricingEstimate.shipping?.toFixed(2)}</span>
-                      </div>
-                    )}
+          <CardContent className="px-4 sm:px-6">
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap justify-between gap-1">
+                    <span className="text-gray-600">Printing:</span>
+                    <span className="font-medium">${pricingEstimate.printing.toFixed(2)}</span>
                   </div>
-                  
-                  <div className="space-y-2">
-                    {pricingEstimate.discount && (
-                      <div className="flex justify-between text-green-600">
-                        <span>Volume Discount:</span>
-                        <span className="font-medium">-${pricingEstimate.discount?.toFixed(2)}</span>
-                      </div>
-                    )}
-                    <div className="flex justify-between text-lg font-bold border-t pt-2">
-                      <span>Total:</span>
-                      <span>${pricingEstimate.total?.toFixed(2)}</span>
-                    </div>
-                    <div className="text-sm text-gray-600">
-                      ${(pricingEstimate.total / (orderState.accuzipValidation?.deliverableRecords || 1)).toFixed(3)} per piece
-                    </div>
+                  <div className="flex flex-wrap justify-between gap-1">
+                    <span className="text-gray-600">Postage:</span>
+                    <span className="font-medium">${pricingEstimate.postage.toFixed(2)}</span>
                   </div>
                 </div>
-                
-                {getEstimatedDelivery() && (
-                  <Alert>
-                    <Clock className="h-4 w-4" />
-                    <AlertDescription>
-                      Estimated delivery: {getEstimatedDelivery()?.text} (by {getEstimatedDelivery()?.date})
-                    </AlertDescription>
-                  </Alert>
-                )}
+
+                <div className="space-y-2">
+                  {!!pricingEstimate.discount && (
+                    <div className="flex flex-wrap justify-between gap-1 text-green-600">
+                      <span>Volume Discount:</span>
+                      <span className="font-medium">-${pricingEstimate.discount.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div role="status" className="flex flex-wrap justify-between gap-1 text-lg font-bold border-t pt-2">
+                    <span>Total:</span>
+                    <span>${pricingEstimate.total.toFixed(2)}</span>
+                  </div>
+                  <div className="text-sm text-gray-600">
+                    ${pricingEstimate.pricePerPiece.toFixed(3)} per piece
+                  </div>
+                </div>
               </div>
-            )}
+            </div>
           </CardContent>
         </Card>
       )}
 
-      {/* Shipping Address - Only show for ship_processed and full_service */}
-      {(orderState.mailingOptions?.serviceLevel === 'ship_processed' || 
-        orderState.mailingOptions?.serviceLevel === 'full_service') && (
+      {fullService && (
         <Card>
-          <CardHeader>
+          <CardHeader className="p-4 sm:p-6">
             <CardTitle className="flex items-center space-x-2">
               <MapPin className="h-5 w-5" />
               <span>Shipping Address</span>
             </CardTitle>
             <CardDescription>
-              {orderState.mailingOptions?.serviceLevel === 'ship_processed' 
-                ? 'Where should we ship your printed mail pieces?'
-                : 'Billing address for postage and shipping charges'
-              }
+              Confirm the address for this mailing. It does not replace your return address.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex justify-between items-center mb-4">
+          <CardContent className="space-y-4 px-4 sm:px-6">
+            <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
               <div className="text-sm text-gray-600">
                 Use the same address as your contact card?
               </div>
-              <Button variant="outline" size="sm" onClick={useContactCardAddress}>
+              <Button variant="outline" size="sm" className="h-auto whitespace-normal" disabled={!contact?.address} onClick={useContactCardAddress}>
                 Use Contact Card Address
               </Button>
             </div>
@@ -665,7 +386,7 @@ export function MailingOptionsStep({ orderState }: OrderStepProps) {
                 <Label htmlFor="address2">Address Line 2</Label>
                 <Input
                   id="address2"
-                  value={shippingAddress.address_line_2}
+                  value={shippingAddress.address_line_2 ?? ''}
                   onChange={(e) => handleShippingAddressChange('address_line_2', e.target.value)}
                   placeholder="Suite 100"
                 />
@@ -710,58 +431,37 @@ export function MailingOptionsStep({ orderState }: OrderStepProps) {
 
       {/* Information Alerts */}
       {orderState.mailingOptions?.serviceLevel === 'full_service' && (
-        <Alert>
+        <Alert role="note">
           <Info className="h-4 w-4" />
           <AlertDescription>
-            Full service includes CASS-certified addressing, printing, postage, and USPS drop-off. 
-            Your mail will be processed and mailed within 3-5 business days.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {orderState.mailingOptions?.serviceLevel === 'ship_processed' && (
-        <Alert>
-          <Clock className="h-4 w-4" />
-          <AlertDescription>
-            Printed mail pieces will be shipped to your address within 2-3 business days. 
-            You'll need to apply postage and mail locally.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {orderState.mailingOptions?.serviceLevel === 'print_only' && (
-        <Alert>
-          <Package className="h-4 w-4" />
-          <AlertDescription>
-            You'll receive print-ready PDF files optimized for commercial printing. 
-            Files will be available for download immediately after order completion.
+            {validation?.validationMode === 'skipped_dev'
+              ? 'Test order only. Addresses were not verified. We will not send this mailing.'
+              : 'Full service includes printing, postage and USPS drop-off.'}
           </AlertDescription>
         </Alert>
       )}
 
       {/* Validation Errors */}
-      {!canProceed() && orderState.mailingOptions?.serviceLevel && (
+      {!estimate.ready && !priceError && !isCalculatingPricing && fullService && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>
-            Please complete all required fields for your selected service level.
+            Complete the required address fields to continue.
           </AlertDescription>
         </Alert>
       )}
 
       {/* Navigation */}
-      <div className="flex justify-between pt-6 border-t">
+      <div className="flex flex-wrap justify-between gap-2 pt-6 border-t">
         <Button variant="outline" onClick={previousStep}>
           Back
         </Button>
-        <Button 
-          onClick={nextStep}
-          disabled={!canProceed()}
+        <Button
+          onClick={onNext}
+          className="h-auto whitespace-normal"
+          disabled={!estimate.ready}
         >
-          {orderState.mailingOptions?.serviceLevel === 'full_service' 
-            ? 'Continue to Campaign Setup'
-            : 'Continue to Review'
-          }
+          Continue to Campaign Setup
         </Button>
       </div>
     </div>

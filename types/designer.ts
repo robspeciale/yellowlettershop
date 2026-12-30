@@ -117,11 +117,12 @@ export interface DesignerDocument {
   updatedAt: string
 }
 
-export interface DesignerImageAsset {
+export type DesignerImageAsset = {
   id: string
   name: string
-  url: string
-  sourceUrl: string
   size?: number
   createdAt?: string
-}
+} & (
+  | { kind: "private"; url?: never; sourceUrl?: never }
+  | { kind?: "inline"; url: string; sourceUrl: string }
+)

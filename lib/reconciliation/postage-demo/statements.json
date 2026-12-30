@@ -1,0 +1,125 @@
+[
+  {
+    "kind": "statement",
+    "id": "SIM-S101",
+    "tenant": "SIM-YLS",
+    "job": "SIM-J101",
+    "order": "SIM-O101",
+    "revision": 2,
+    "mailDate": "2027-02-08",
+    "ratePeriod": "2026-12-21",
+    "format": "letter_8_5x11",
+    "mailClass": "first_class",
+    "quantity": 800,
+    "preparation": "automation",
+    "bands": [
+      {
+        "pieces": 500,
+        "unitTenThousandths": 6210
+      },
+      {
+        "pieces": 300,
+        "unitTenThousandths": 7070
+      }
+    ],
+    "fullServicePieces": 800,
+    "discountPerPieceTenThousandths": 50,
+    "postageCents": 51860
+  },
+  {
+    "kind": "statement",
+    "id": "SIM-S102",
+    "tenant": "SIM-YLS",
+    "job": "SIM-J102",
+    "order": "SIM-O102",
+    "revision": 2,
+    "mailDate": "2027-02-08",
+    "ratePeriod": "2026-12-21",
+    "format": "4x6",
+    "mailClass": "first_class",
+    "quantity": 600,
+    "preparation": "automation",
+    "bands": [
+      {
+        "pieces": 440,
+        "unitTenThousandths": 4530
+      },
+      {
+        "pieces": 160,
+        "unitTenThousandths": 4950
+      }
+    ],
+    "fullServicePieces": 600,
+    "discountPerPieceTenThousandths": 50,
+    "postageCents": 27552
+  },
+  {
+    "kind": "statement",
+    "id": "SIM-S103",
+    "tenant": "SIM-YLS",
+    "job": "SIM-J103",
+    "order": "SIM-O103",
+    "revision": 2,
+    "mailDate": "2027-02-08",
+    "ratePeriod": "2026-12-21",
+    "format": "5x7",
+    "mailClass": "standard",
+    "quantity": 420,
+    "preparation": "automation",
+    "bands": [
+      {
+        "pieces": 420,
+        "unitTenThousandths": 4200
+      }
+    ],
+    "fullServicePieces": 420,
+    "discountPerPieceTenThousandths": 50,
+    "postageCents": 17430
+  },
+  {
+    "kind": "statement",
+    "id": "SIM-S104",
+    "tenant": "SIM-YLS",
+    "job": "SIM-J104",
+    "order": "SIM-O104",
+    "revision": 2,
+    "mailDate": "2027-02-08",
+    "ratePeriod": "2026-12-21",
+    "format": "4x6",
+    "mailClass": "standard",
+    "quantity": 225,
+    "preparation": "automation",
+    "bands": [
+      {
+        "pieces": 225,
+        "unitTenThousandths": 4100
+      }
+    ],
+    "fullServicePieces": 225,
+    "discountPerPieceTenThousandths": 50,
+    "postageCents": 9113
+  },
+  {
+    "kind": "statement",
+    "id": "SIM-S105",
+    "tenant": "SIM-YLS",
+    "job": "SIM-J105",
+    "order": "SIM-O105",
+    "revision": 2,
+    "mailDate": "2027-02-08",
+    "ratePeriod": "2026-12-21",
+    "format": "6x9",
+    "mailClass": "first_class",
+    "quantity": 850,
+    "preparation": "automation",
+    "bands": [
+      {
+        "pieces": 850,
+        "unitTenThousandths": 4950
+      }
+    ],
+    "fullServicePieces": 850,
+    "discountPerPieceTenThousandths": 50,
+    "postageCents": 41650
+  }
+]

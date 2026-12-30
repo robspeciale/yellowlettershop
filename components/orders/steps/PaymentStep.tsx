@@ -1,7 +1,7 @@
 "use client"
 
-import React, { useState, useEffect } from 'react'
-import { OrderStepProps, PricingBreakdown, PaymentData } from '@/types/orders'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
+import { OrderStepProps, PaymentData } from '@/types/orders'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -12,124 +12,80 @@ import { useToast } from '@/components/ui/use-toast'
 import { useRouter } from 'next/navigation'
 import { PaymentSecurityInfo } from './payment/PaymentSecurityInfo'
 import { PaymentMethodList, type PaymentMethod } from './payment/PaymentMethodList'
-import { AddPaymentMethodDialog } from './payment/AddPaymentMethodDialog'
+import { useDraftSession } from '../private-draft-session'
+import { canApprove } from '@/lib/orders/wizard-state'
+import { readDraft } from '@/lib/orders/submission'
+import { AddPaymentMethodDialog, paymentClient } from './payment/AddPaymentMethodDialog'
 import { ConfirmActionDialog } from '../confirm-action-dialog'
 
 export function PaymentStep({ orderState }: OrderStepProps) {
-  const { updateOrderState, submitOrder } = useOrderWorkflow()
+  const { updateOrderState, submitOrder, senders, paymentLocked, preparePayment,
+    lockPayment, cancelPreparation, currentVisit } = useOrderWorkflow()
+  const session = useDraftSession()
+  const busy = useRef(false)
+  const active = useRef(true)
+  const latest = useRef(0)
+  const approved = canApprove(orderState) && orderState.approval?.approvedBy === session.owner
+  const available = senders.ready && approved && !paymentLocked
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
   const { toast } = useToast()
   const router = useRouter()
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([])
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string | null>(null)
   const [isProcessingPayment, setIsProcessingPayment] = useState(false)
-  const [paymentIntent, setPaymentIntent] = useState<string | null>(null)
+  const [submissionError, setSubmissionError] = useState<string | null>(null)
   const [isLoadingPaymentMethods, setIsLoadingPaymentMethods] = useState(true)
-  const [pricingData, setPricingData] = useState<PricingBreakdown | null>(null)
-  const [isCalculatingPrice, setIsCalculatingPrice] = useState(false)
+  const [checkingSubmission, setCheckingSubmission] = useState(false)
+  const reading = useRef(false)
+  const pricingData = orderState.pricing
   const [isAddCardOpen, setIsAddCardOpen] = useState(false)
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
 
-  const calculateFinalPricing = async () => {
-    setIsCalculatingPrice(true)
+  const [methodIssue, setMethodIssue] = useState(false)
+  const pendingCard = useRef<string | null>(null)
+  const loadPaymentMethods = useCallback(async () => {
+    const version = ++latest.current
+    const current = () => active.current && version === latest.current && !session.signal.aborted
     try {
-      const response = await fetch('/api/orders/pricing', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderState })
-      })
-      if (!response.ok) {
-        throw new Error('Failed to calculate final pricing')
-      }
-      const data: PricingBreakdown = await response.json()
-      setPricingData(data)
-      updateOrderState({ pricing: data })
-    } catch (error) {
-      console.error('Failed to calculate final pricing:', error)
-      toast({
-        title: "Pricing calculation failed",
-        description: "Unable to calculate your order total. Please go back and try again.",
-        variant: "destructive"
-      })
-    } finally {
-      setIsCalculatingPrice(false)
-    }
-  }
-
-  useEffect(() => {
-    loadPaymentMethods()
-    calculateFinalPricing()
-  }, [])
-
-  useEffect(() => {
-    if (pricingData) {
-      createPaymentIntent()
-    }
-  }, [pricingData])
-
-  const loadPaymentMethods = async () => {
-    try {
-      const response = await fetch('/api/payments/methods')
-      if (!response.ok) {
-        throw new Error('Failed to load payment methods')
-      }
-      
-      const methods = await response.json()
+      const response = await session.request('/api/payments/methods')
+      if (!response.ok) throw Error('Failed to load payment methods')
+      const methods: PaymentMethod[] = await response.json()
+      if (!current()) return
+      await session.verifyOwner()
+      if (!current()) return
+      if (!Array.isArray(methods)) throw Error('Invalid payment method list')
+      const added = pendingCard.current
+      if (added && methods.filter(m => m.id === added).length !== 1) throw Error('Check saved cards')
+      pendingCard.current = null
+      setMethodIssue(false)
       setPaymentMethods(methods)
-      
-      // Auto-select default payment method if available
-      const defaultMethod = methods.find((method: PaymentMethod) => method.isDefault)
-      if (defaultMethod) {
-        setSelectedPaymentMethod(defaultMethod.id)
-      }
-    } catch (error) {
-      console.error('Failed to load payment methods:', error)
-      toast({
-        title: "Payment methods load failed",
-        description: "Unable to load your saved payment methods.",
-        variant: "destructive"
-      })
+      setSelectedPaymentMethod(added ?? methods.find(m => m.isDefault)?.id ?? null)
+      if (added) toast({ title: 'Card saved', description: 'You can now select this card for your order.' })
+    } catch {
+      if (!current()) return
+      setPaymentMethods([])
+      setSelectedPaymentMethod(null)
+      setMethodIssue(true)
+      toast({ title: 'Check your saved cards', variant: 'destructive' })
     } finally {
-      setIsLoadingPaymentMethods(false)
+      if (current()) setIsLoadingPaymentMethods(false)
     }
-  }
+  }, [toast, session])
 
-  const createPaymentIntent = async () => {
-    try {
-      const response = await fetch('/api/payments/intent', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          orderState,
-          amount: pricingData?.totalPrice ?? orderState.pricing?.totalPrice
-        })
-      })
+  useEffect(() => {
+    if (available && isLoadingPaymentMethods) void loadPaymentMethods()
+  }, [available, isLoadingPaymentMethods, loadPaymentMethods])
 
-      if (!response.ok) {
-        throw new Error('Failed to create payment intent')
-      }
-
-      const result = await response.json()
-      setPaymentIntent(result.clientSecret)
-      
-      updateOrderState({
-        payment: {
-          paymentIntentId: result.paymentIntentId,
-          status: 'pending',
-          amount: pricingData?.totalPrice ?? 0,
-          currency: 'usd'
-        }
-      })
-
-    } catch (error) {
-      console.error('Failed to create payment intent:', error)
-      toast({
-        title: "Payment setup failed",
-        description: "Unable to prepare payment processing.",
-        variant: "destructive"
-      })
-    }
+  const refreshCards = (added?: string) => {
+    if (!currentVisit() || session.signal.aborted || !active.current) return
+    if (added) pendingCard.current = added
+    setPaymentMethods([])
+    setSelectedPaymentMethod(null)
+    setMethodIssue(false)
+    setIsLoadingPaymentMethods(true)
   }
 
   const handlePaymentMethodSelect = (methodId: string) => {
@@ -137,7 +93,12 @@ export function PaymentStep({ orderState }: OrderStepProps) {
   }
 
   const authorizePayment = async () => {
-    if (!selectedPaymentMethod || !paymentIntent) {
+    if (paymentLocked || busy.current || session.signal.aborted || !active.current) return
+    if (!senders.verified() || !approved || !canApprove(orderState)) {
+      toast({ title: 'Review the current sender, proof and price again.', variant: 'destructive' })
+      return
+    }
+    if (!selectedPaymentMethod || !pricingData?.quoteRevision || isProcessingPayment) {
       toast({
         title: "Payment method required",
         description: "Please select a payment method.",
@@ -146,50 +107,65 @@ export function PaymentStep({ orderState }: OrderStepProps) {
       return
     }
 
+    if (!preparePayment()) return
+    busy.current = true
     setIsProcessingPayment(true)
+    const ensureCurrent = () => {
+      if (!currentVisit() || session.signal.aborted || !active.current || !senders.verified() || !canApprove(orderState)) {
+        throw Error('Check your order before continuing.')
+      }
+    }
+    let awaitingConfirmation = false
 
     try {
-      // Authorize payment with Stripe
-      const response = await fetch('/api/payments/authorize', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          paymentIntentId: orderState.payment?.paymentIntentId,
-          paymentMethodId: selectedPaymentMethod,
-          orderState
-        })
+      // A payment attempt begins only after explicit confirmation of the displayed total.
+      const setup = await session.request('/api/payments/intent', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderState })
       })
-
-      if (!response.ok) {
-        throw new Error('Payment authorization failed')
+      const intent = await setup.json()
+      await session.verifyOwner()
+      ensureCurrent()
+      if (!setup.ok || typeof intent.paymentIntentId !== 'string' || !/^pi_[a-zA-Z0-9]+$/.test(intent.paymentIntentId)) {
+        throw Error('Review the current order and price before placing a hold.')
       }
-
+      if (intent.pricing?.quoteRevision !== pricingData.quoteRevision || intent.amount !== pricingData.totalPrice) {
+        throw new Error('The order changed. Return to review before payment.')
+      }
+      const paymentIntentId = intent.paymentIntentId
+      if (!lockPayment(paymentIntentId)) throw Error('Review the current order before placing a hold.')
+      awaitingConfirmation = true
+      const response = await session.request('/api/payments/authorize', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentIntentId, paymentMethodId: selectedPaymentMethod, orderState })
+      })
       const result = await response.json()
-      
-      if (result.status === 'requires_action') {
-        // Handle 3D Secure or other authentication
-        toast({
-          title: "Additional authentication required",
-          description: "Please complete the additional authentication step.",
-          variant: "destructive"
-        })
-        return
+      await session.verifyOwner()
+      ensureCurrent()
+      if (!response.ok || (result.status === 'succeeded' && result.paymentIntentId !== paymentIntentId)) {
+        throw Error('Check the original payment authorization before retrying.')
       }
-
-      if (result.status === 'succeeded') {
-        // Payment authorized successfully
-        const basePayment: PaymentData = orderState.payment ?? {
-          status: 'authorized',
-          amount: pricingData?.totalPrice ?? orderState.pricing?.totalPrice ?? 0,
-          currency: 'usd',
+      if (result.status === 'requires_action') {
+        if (typeof result.clientSecret !== 'string' || !result.clientSecret.startsWith(paymentIntentId + '_secret_')) {
+          throw Error('Check the original payment authorization before retrying.')
         }
+        const stripe = await paymentClient()
+        await session.verifyOwner()
+        ensureCurrent()
+        if (!stripe) throw new Error('Card authentication is unavailable.')
+        const completed = await stripe.handleNextAction({ clientSecret: result.clientSecret })
+        await session.verifyOwner()
+        ensureCurrent()
+        const confirmedCard = completed.paymentIntent?.payment_method
+        const cardId = typeof confirmedCard === 'string' ? confirmedCard : confirmedCard?.id
+        if (completed.error || completed.paymentIntent?.status !== 'requires_capture' ||
+            completed.paymentIntent.id !== paymentIntentId || cardId !== selectedPaymentMethod) {
+          throw new Error('Card authentication was not completed.')
+        }
+      }
+      if (result.status === 'succeeded' || result.status === 'requires_action') {
         const authorizedPayment: PaymentData = {
-          ...basePayment,
-          status: 'authorized',
-          paymentMethodId: selectedPaymentMethod,
-          authorizedAt: new Date()
+          paymentIntentId, status: 'authorized', paymentMethodId: selectedPaymentMethod,
+          amount: intent.amount, currency: 'usd', authorizedAt: new Date()
         }
         updateOrderState({ payment: authorizedPayment })
 
@@ -197,30 +173,25 @@ export function PaymentStep({ orderState }: OrderStepProps) {
         // submitOrder validates fresh state, not the pre-update React snapshot.
         const submitResult = await submitOrder({ payment: authorizedPayment })
         
-        if (submitResult.success) {
-          toast({
-            title: "Order submitted successfully!",
-            description: "Your order has been placed and will be processed within 24 hours."
-          })
-          
-          // Redirect to success page
-          router.push(`/orders/${submitResult.orderId}/success`)
+        if (!currentVisit() || session.signal.aborted || !active.current) return
+        if (submitResult.success && submitResult.orderId) {
+          router.replace('/orders/' + submitResult.orderId)
         } else {
-          throw new Error(submitResult.error || 'Order submission failed')
+          setSubmissionError(submitResult.error || 'We could not confirm submission.')
         }
       } else {
         throw new Error('Payment authorization failed')
       }
 
-    } catch (error) {
-      console.error('Payment authorization error:', error)
-      toast({
-        title: "Payment failed",
-        description: error instanceof Error ? error.message : "Please try again or contact support.",
-        variant: "destructive"
-      })
+    } catch {
+      if (!currentVisit() || session.signal.aborted || !active.current) return
+      if (!awaitingConfirmation) cancelPreparation()
+      if (awaitingConfirmation) setSubmissionError('We could not confirm the original authorization.')
+      else toast({ title: 'Check your saved order', description: 'Review the current sender, proof and price again.',
+        variant: 'destructive' })
     } finally {
-      setIsProcessingPayment(false)
+      busy.current = false
+      if (active.current && !session.signal.aborted) setIsProcessingPayment(false)
     }
   }
 
@@ -228,18 +199,62 @@ export function PaymentStep({ orderState }: OrderStepProps) {
     setIsAddCardOpen(true)
   }
 
-  /** A card was just saved via SetupIntent — reload the list and select it. */
-  const handlePaymentMethodAdded = async (paymentMethodId: string) => {
-    await loadPaymentMethods()
-    setSelectedPaymentMethod(paymentMethodId)
-    toast({
-      title: 'Card saved',
-      description: 'Your card is ready — it will be authorized when you submit this order.'
-    })
+  async function checkSubmission() {
+    if (!currentVisit() || reading.current || !paymentLocked || !orderState.orderId || session.signal.aborted) return
+    reading.current = true
+    setCheckingSubmission(true)
+    try {
+      const draft = await readDraft(orderState.orderId, session.request)
+      await session.verifyOwner()
+      if (!currentVisit() || session.signal.aborted || !active.current) return
+      if ('submittedOrderId' in draft) {
+        router.replace('/orders/' + draft.submittedOrderId)
+        return
+      }
+      setSubmissionError('We could not confirm an order for the original authorization.')
+    } catch {
+      if (active.current && !session.signal.aborted) setSubmissionError('The order lookup is unavailable. Try checking again.')
+    } finally {
+      reading.current = false
+      if (active.current && !session.signal.aborted) setCheckingSubmission(false)
+    }
+  }
+
+  if (paymentLocked && !orderState.isDraft) {
+    // A same-page visit may have hidden checkout before the receipt arrived.
+    // Keep a deliberate way back to the confirmed order if navigation was interrupted.
+    return <div className="space-y-3">
+      <p role="status">Your order was submitted.</p>
+      <Button onClick={() => {
+        if (currentVisit() && active.current && !session.signal.aborted && orderState.orderId) {
+          router.replace('/orders/' + encodeURIComponent(orderState.orderId))
+        }
+      }}>Open submitted order</Button>
+    </div>
+  }
+  if (paymentLocked && isProcessingPayment) {
+    return <p role="status">Checking your authorization and order…</p>
+  }
+  if (paymentLocked || submissionError) {
+    return (
+      <Alert role="alert">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription className="space-y-3">
+          <p>{submissionError ?? 'We could not confirm the original authorization.'}</p>
+          <p>Your card may have a hold. If the order is missing, contact support before placing another order.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={checkingSubmission} onClick={checkSubmission}>
+              {checkingSubmission ? 'Checking…' : 'Check submission'}
+            </Button>
+            <Button variant="outline" onClick={() => router.push('/dashboard/orders')}>Check my orders</Button>
+          </div>
+        </AlertDescription>
+      </Alert>
+    )
   }
 
   const canProceed = () => {
-    return selectedPaymentMethod && paymentIntent && pricingData && !isCalculatingPrice
+    return available && selectedPaymentMethod && paymentMethods.some(m => m.id === selectedPaymentMethod) && pricingData?.quoteRevision && pricingData.quoteRevision === orderState.approval?.quoteRevision
   }
 
   const authorizeAmount = pricingData?.totalPrice ?? orderState.pricing?.totalPrice ?? 0
@@ -277,7 +292,7 @@ export function PaymentStep({ orderState }: OrderStepProps) {
                   ${orderState.pricing.totalPrice.toFixed(2)}
                 </div>
                 <div className="text-sm text-blue-700">
-                  {orderState.accuzipValidation?.deliverableRecords || 0} mail pieces • 
+                  {pricingData?.recordCount ?? 0} mail {pricingData?.recordCount === 1 ? 'piece' : 'pieces'} •{' '}
                   {orderState.mailingOptions?.serviceLevel?.replace('_', ' ')}
                 </div>
               </div>
@@ -291,56 +306,66 @@ export function PaymentStep({ orderState }: OrderStepProps) {
       )}
 
       {/* Payment Methods */}
-      <PaymentMethodList
+      {methodIssue ? (
+        <Alert role="alert" variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            We couldn’t confirm your saved cards. Check again before adding another card.
+            <Button variant="outline" onClick={() => refreshCards()}>Check saved cards</Button>
+          </AlertDescription>
+        </Alert>
+      ) : <PaymentMethodList
         methods={paymentMethods}
         selectedId={selectedPaymentMethod}
         isLoading={isLoadingPaymentMethods}
         onSelect={handlePaymentMethodSelect}
         onAddNew={addNewPaymentMethod}
-      />
+      />}
 
-      <AddPaymentMethodDialog
+      {approved && senders.matches && isAddCardOpen && <AddPaymentMethodDialog
         open={isAddCardOpen}
         onOpenChange={setIsAddCardOpen}
-        onAdded={handlePaymentMethodAdded}
-      />
+        onAdded={refreshCards}
+        canSave={() => senders.verified() && canApprove(orderState)}
+      />}
 
       {/* A hold, not a charge — this dialog exists to set that expectation, so
           the pending amount on the customer's statement isn't a surprise. */}
-      <ConfirmActionDialog
+      {approved && senders.matches && isConfirmOpen && <ConfirmActionDialog
         open={isConfirmOpen}
         onOpenChange={setIsConfirmOpen}
         title="Place a hold and submit your order?"
         amount={authorizeAmount}
-        amountCaption={`Held on ${selectedCardLabel} — not charged yet`}
+        amountCaption={`Temporary hold on ${selectedCardLabel}`}
         description="We reserve this amount on your card now and prepare your proof. You are only charged after you review and approve that proof."
         consequences={[
-          'Your card is authorized, not charged.',
+          'Your bank reserves the amount shown until the hold ends or you approve the final proof.',
           'We generate your proof and email you when it is ready.',
           'Nothing is printed or mailed until you approve it.',
         ]}
         confirmLabel={`Authorize ${formatAuthorizeAmount} hold`}
-        isPending={isProcessingPayment}
+        isPending={isProcessingPayment || !available}
         onConfirm={() => {
+          if (!senders.verified() || !canApprove(orderState)) return
           setIsConfirmOpen(false)
           authorizePayment()
         }}
-      />
+      />}
 
       {/* Security information + authorization explainer */}
       <PaymentSecurityInfo />
 
       {/* Error States */}
-      {!paymentIntent && (
+      {(!approved || !pricingData?.quoteRevision) && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>
-            Unable to prepare payment processing. Please refresh the page or contact support.
+            Return to review to confirm the proof and price.
           </AlertDescription>
         </Alert>
       )}
 
-      {paymentMethods.length === 0 && !isLoadingPaymentMethods && (
+      {!methodIssue && paymentMethods.length === 0 && !isLoadingPaymentMethods && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>

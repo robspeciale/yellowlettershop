@@ -1,396 +1,169 @@
-'use client';
+'use client'
 
-import { useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
-import { useToast } from '@/components/ui/use-toast';
-import { useMediaQuery } from '@/hooks/use-media-query';
-import type { MailingList, MailingListRecord, Tag } from '@/types/supabase';
-import type {
-  UpdateMailingListPayload,
-  UpdateMailingListRecordPayload,
-} from '@/lib/supabase/mailing-lists';
-
-type RecordWithTags = MailingListRecord & {
-  tags?: Array<{ tag: Tag }>;
-};
+import { useEffect, useRef, useState } from 'react'
+import { useListSession } from '@/components/mailing-list-manager/private-list-session'
+import { useMailingListFunctions } from '@/hooks/use-mailing-list-functions'
+import type { EditingRecord } from '@/types/mailing-records'
+import type { ListManager } from './useMailingListManager'
 
 interface CampaignUsage {
-  id: string;
-  orderId: string;
-  mailedDate: string;
+  id: string
+  orderId: string
+  mailedDate: string
 }
 
-interface UseListActionsProps {
-  updateMailingList: (
-    id: string,
-    updates: UpdateMailingListPayload
-  ) => Promise<MailingList>;
-  updateMailingListRecord: (
-    id: string,
-    updates: UpdateMailingListRecordPayload
-  ) => Promise<MailingListRecord>;
-  getMailingListRecords: (listId: string, options?: any) => Promise<any>;
-  addTagToRecordAPI: (recordId: string, tagId: string) => Promise<void>;
-  removeTagFromRecordAPI: (recordId: string, tagId: string) => Promise<void>;
-  mutateLists: () => Promise<MailingList[] | undefined>;
-  viewMode: 'lists' | 'records';
-  selectedList: MailingList | null;
-  records: RecordWithTags[];
-  setRecords: (records: RecordWithTags[]) => void;
-  setTotalRecords: (total: number) => void;
-  itemsPerPage: number;
-  currentPage: number;
-  searchQuery: string;
-  statusFilter: string;
-  tagFilters: string[];
-  tags: Tag[];
-  isMountedRef: React.MutableRefObject<boolean>;
+type Name = { id: string; value: string; version: string }
+type Exclusion = { target: Change; status: 'doNotContact' | 'returnedMail' }
+type Change = {
+  id: string
+  type: 'list' | 'record'
+  version: string
+  parent?: { id: string; version: string }
 }
 
-export function useListActions({
-  updateMailingList,
-  updateMailingListRecord,
-  getMailingListRecords,
-  addTagToRecordAPI,
-  removeTagFromRecordAPI,
-  mutateLists,
-  viewMode,
-  selectedList,
-  records,
-  setRecords,
-  setTotalRecords,
-  itemsPerPage,
-  currentPage,
-  searchQuery,
-  statusFilter,
-  tagFilters,
-  tags,
-  isMountedRef,
-}: UseListActionsProps) {
-  const router = useRouter();
-  const { toast } = useToast();
-  const isMobile = useMediaQuery('(max-width: 768px)');
+export function useListActions(manager: ListManager) {
+  const { signal } = useListSession()
+  const operations = useMailingListFunctions()
+  const { selectedList, lists, records, visible, refreshLists, viewMode } = manager
+  const [exclusion, setExclusion] = useState<Exclusion | null>(null)
+  const [campaign, setCampaign] = useState<{
+    title: string; items: CampaignUsage[]; directory: ListManager['lists']; page: string
+  }>()
+  const [editingName, setEditingName] = useState<Name | null>(null)
+  const [editingRecord, setEditingRecord] = useState<EditingRecord | null>(null)
+  const [recordChange, setRecordChange] = useState<Change | null>(null)
+  const [review, setReview] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  const page = JSON.stringify(visible.map(row => row.id))
+  const validCampaign = campaign?.directory === lists && campaign.page === page
+  const currentName = editingName && viewMode === 'lists' &&
+    visible.some(row => row.id === editingName.id) &&
+    lists.some(row => row.id === editingName.id && row.updated_at === editingName.version)
+  // A dialog may outlive the table while filters or permissions refresh.
+  // Never restore an old title or an edit if its target returns later.
+  useEffect(() => {
+    if (campaign && !validCampaign) setCampaign(undefined)
+    if (editingName && !currentName) {
+      setEditingName(null)
+      setNotice('This list changed or left the results. Review the list before renaming it.')
+    }
+  }, [campaign, validCampaign, editingName, currentName])
 
-  // Modal state
-  const [addListOpen, setAddListOpen] = useState(false);
-  const [addRecordOpen, setAddRecordOpen] = useState(false);
-  const [editListId, setEditListId] = useState<string | null>(null);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [deleteType, setDeleteType] = useState<'list' | 'record'>('list');
-  const [csvImportOpen, setCsvImportOpen] = useState(false);
-  const [deduplicationOpen, setDeduplicationOpen] = useState(false);
-  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
-  const [campaignModalOpen, setCampaignModalOpen] = useState(false);
-  const [campaignModalTitle, setCampaignModalTitle] = useState('');
-  const [selectedCampaigns, setSelectedCampaigns] = useState<any[]>([]);
+  const current = () => mounted.current && !signal.aborted
+  const list = (id: string) => lists.find(item => item.id === id)
+  const record = (id: string) => records.find(row => row.id === id &&
+    (!selectedList || row.mailing_list_id === selectedList.id))
 
-  // Selection state
-  const [selectedRecords, setSelectedRecords] = useState<Set<string>>(
-    new Set()
-  );
-  const [selectAll, setSelectAll] = useState(false);
-  const [editingName, setEditingName] = useState<{
-    id: string;
-    value: string;
-  } | null>(null);
-  const [editingRecord, setEditingRecord] = useState<{
-    id: string;
-    field: string;
-    value: string;
-  } | null>(null);
+  function begin(id: string, type: Change['type']) {
+    if (!current() || review || pending.current || !visible.some(item => item.id === id)) return
+    const row = type === 'record' ? record(id) : undefined
+    const parent = row ? list(row.mailing_list_id) : undefined
+    const item = type === 'record' ? row : list(id)
+    if (!item?.updated_at || (type === 'record' &&
+      (row?.status !== 'active' || !parent?.is_active || !parent.updated_at))) {
+      setNotice('This entry is protected or out of date. Check exclusions before changing the list.')
+      return
+    }
+    setNotice('')
+    return { id, type, version: item.updated_at,
+      parent: parent?.updated_at ? { id: parent.id, version: parent.updated_at } : undefined,
+    }
+  }
 
-  // Tag management for records
-  const [pendingTagOperations, setPendingTagOperations] = useState<Set<string>>(
-    new Set()
-  );
-
-  const openDeleteModal = useCallback(
-    (id: string, type: 'list' | 'record' = 'list') => {
-      setDeleteId(id);
-      setDeleteType(type);
-    },
-    []
-  );
-
-  const handleCheckboxToggle = useCallback(
-    (recordId: string, checked: boolean) => {
-      setSelectedRecords((prev) => {
-        const newSet = new Set(prev);
-        if (checked) {
-          newSet.add(recordId);
-        } else {
-          newSet.delete(recordId);
-        }
-        return newSet;
-      });
-    },
-    []
-  );
-
-  const handleSelectAllChange = useCallback(
-    (checked: boolean) => {
-      setSelectAll(checked);
-      if (checked) {
-        setSelectedRecords(new Set(records.map((record) => record.id)));
+  // Never restore a copy of an old page on failure. A response to a
+  // previous view must not replace the active list or populate a new login.
+  async function change(target: Change, field: string, value: string) {
+    if (!current() || pending.current || review) return
+    pending.current = true
+    setBusy(true)
+    setEditingRecord(null)
+    setEditingName(null)
+    setRecordChange(null)
+    setNotice('')
+    try {
+      const { id, type, version } = target
+      if (!version || !visible.some(item => item.id === id)) throw Error('Entry unavailable')
+      if (type === 'list') {
+        const item = list(id)
+        if (viewMode !== 'lists' || item?.updated_at !== version) throw Error('List changed')
+        if (field !== 'name') throw Error('Invalid list edit')
+        await operations.rename(item, value)
       } else {
-        setSelectedRecords(new Set());
-      }
-    },
-    [records]
-  );
-
-  const handleOpenCampaignModal = useCallback(
-    (campaigns: CampaignUsage[], title: string) => {
-      setSelectedCampaigns(campaigns);
-      setCampaignModalTitle(title);
-      setCampaignModalOpen(true);
-    },
-    []
-  );
-  const handleOpenCSVImport = useCallback(() => {
-    setCsvImportOpen(true);
-  }, []);
-
-  const handleOpenDeduplication = useCallback(() => {
-    setDeduplicationOpen(true);
-  }, []);
-
-  const handleOpenVersionHistory = useCallback(() => {
-    setVersionHistoryOpen(true);
-  }, []);
-
-  const handleUpdateList = useCallback(
-    async (id: string, updates: Partial<MailingList>) => {
-      try {
-        await updateMailingList(id, updates);
-        await mutateLists();
-        toast({
-          title: 'Success',
-          description: 'List updated successfully',
-        });
-      } catch (error) {
-        toast({
-          title: 'Error',
-          description: 'Failed to update list',
-          variant: 'destructive',
-        });
-      }
-    },
-    [updateMailingList, mutateLists, toast]
-  );
-
-  const handleUpdateRecord = useCallback(
-    async (id: string, updates: Partial<MailingListRecord>) => {
-      try {
-        await updateMailingListRecord(id, updates);
-        // Refresh records if in record view
-        if (viewMode === 'records' && selectedList?.id) {
-          const result = await getMailingListRecords(selectedList.id, {
-            limit: itemsPerPage,
-            offset: (currentPage - 1) * itemsPerPage,
-            search: searchQuery,
-            status: statusFilter !== 'all' ? statusFilter : undefined,
-            tags: tagFilters.length > 0 ? tagFilters : undefined,
-          });
-          if (isMountedRef.current) {
-            setRecords(result.data || []);
-            setTotalRecords(result.count || 0);
-          }
+        const row = record(id)
+        const parent = target.parent && list(target.parent.id)
+        if (viewMode !== 'records' || row?.updated_at !== version || !parent ||
+            parent.updated_at !== target.parent?.version || row.mailing_list_id !== parent.id) {
+          throw Error('Record changed')
         }
-        toast({
-          title: 'Success',
-          description: 'Record updated successfully',
-        });
-      } catch (error) {
-        toast({
-          title: 'Error',
-          description: 'Failed to update record',
-          variant: 'destructive',
-        });
+        await operations.edit(row, parent, field, value)
       }
-  }, [
-    currentPage,
-    searchQuery,
-    statusFilter,
-    tagFilters,
-    isMountedRef,
-    setRecords,
-    setTotalRecords,
-    toast,
-  ]);
+      if (!current()) return
+      if (!await refreshLists()) throw Error('Refresh unavailable')
+    } catch {
+      if (current()) setReview(true)
+    } finally {
+      pending.current = false
+      if (current()) setBusy(false)
+    }
+  }
 
-  const addTagToList = useCallback(async (listId: string, tagId: string) => {
-    console.log('Add tag to list:', listId, tagId);
-  }, []);
-
-  const removeTagFromList = useCallback(
-    async (listId: string, tagId: string) => {
-      console.log('Remove tag from list:', listId, tagId);
-    },
-    []
-  );
-
-  const addTagToRecord = useCallback(
-    async (recordId: string, tagId: string) => {
-      const operationKey = `${recordId}-${tagId}-add`;
-
-      if (pendingTagOperations.has(operationKey)) return;
-
-      // Add to pending operations
-      setPendingTagOperations((prev) => new Set(prev).add(operationKey));
-
-      // Optimistic update
-      const previousRecords = records;
-      setRecords(
-        records.map((r) => {
-          if (r.id === recordId) {
-            const currentTags = r.tags || [];
-            const tagExists = currentTags.some((t) => t.tag?.id === tagId);
-            if (!tagExists) {
-              // Find the tag object from the tags state
-              const tagObj = tags.find((t) => t.id === tagId);
-              if (tagObj) {
-                return {
-                  ...r,
-                  tags: [...currentTags, { tag: tagObj }],
-                };
-              }
-            }
-          }
-          return r;
-        })
-      );
-
-      try {
-        await addTagToRecordAPI(recordId, tagId);
-        toast({
-          title: 'Tag added successfully',
-          description: 'The tag has been added to the record.',
-        });
-      } catch (error) {
-        console.error('Failed to add tag to record:', error);
-        // Revert optimistic update on error
-        setRecords(previousRecords);
-        toast({
-          title: 'Error adding tag',
-          description: 'Failed to add tag to record. Please try again.',
-          variant: 'destructive',
-        });
-      } finally {
-        // Remove from pending operations
-        setPendingTagOperations((prev) => {
-          const newSet = new Set(prev);
-          newSet.delete(operationKey);
-          return newSet;
-        });
+  async function checkSavedList() {
+    if (!current() || !review || pending.current) return
+    pending.current = true
+    setBusy(true)
+    try {
+      if (!await refreshLists()) throw Error('Saved list unavailable')
+      if (current()) {
+        if (viewMode === 'records') manager.refreshRecords()
+        setReview(false)
+        setNotice('')
       }
-    },
-    [records, tags, addTagToRecordAPI, toast, pendingTagOperations, setRecords]
-  );
-
-  const removeTagFromRecord = useCallback(
-    async (recordId: string, tagId: string) => {
-      const operationKey = `${recordId}-${tagId}-remove`;
-
-      if (pendingTagOperations.has(operationKey)) return;
-
-      // Add to pending operations
-      setPendingTagOperations((prev) => new Set(prev).add(operationKey));
-
-      // Optimistic update
-      const previousRecords = records;
-      setRecords(
-        records.map((r) => {
-          if (r.id === recordId) {
-            const currentTags = r.tags || [];
-            return {
-              ...r,
-              tags: currentTags.filter((t) => t.tag?.id !== tagId),
-            };
-          }
-          return r;
-        })
-      );
-
-      try {
-        await removeTagFromRecordAPI(recordId, tagId);
-        toast({
-          title: 'Tag removed successfully',
-          description: 'The tag has been removed from the record.',
-        });
-      } catch (error) {
-        console.error('Failed to remove tag from record:', error);
-        // Revert optimistic update on error
-        setRecords(previousRecords);
-        toast({
-          title: 'Error removing tag',
-          description: 'Failed to remove tag from record. Please try again.',
-          variant: 'destructive',
-        });
-      } finally {
-        // Remove from pending operations
-        setPendingTagOperations((prev) => {
-          const newSet = new Set(prev);
-          newSet.delete(operationKey);
-          return newSet;
-        });
-      }
-    },
-    [records, removeTagFromRecordAPI, toast, pendingTagOperations, setRecords]
-  );
+    } catch {
+      if (current()) setNotice('We could not reload this list. Please check again.')
+    } finally {
+      pending.current = false
+      if (current()) setBusy(false)
+    }
+  }
 
   return {
-    // State
-    isMobile,
-
-    // Modal state
-    addListOpen,
-    setAddListOpen,
-    addRecordOpen,
-    setAddRecordOpen,
-    editListId,
-    setEditListId,
-    deleteId,
-    setDeleteId,
-    deleteType,
-    csvImportOpen,
-    setCsvImportOpen,
-    deduplicationOpen,
-    setDeduplicationOpen,
-    versionHistoryOpen,
-    setVersionHistoryOpen,
-    campaignModalOpen,
-    setCampaignModalOpen,
-    campaignModalTitle,
-    selectedCampaigns,
-
-    // Selection state
-    selectedRecords: Array.from(selectedRecords),
-    selectAll,
-    editingName,
-    setEditingName,
-    editingRecord,
-    setEditingRecord,
-
-    // Event handlers
-    openDeleteModal,
-    handleCheckboxToggle,
-    handleSelectAllChange,
-    handleOpenCampaignModal,
-    handleOpenCSVImport,
-    handleOpenDeduplication,
-    handleOpenVersionHistory,
-
-    // CRUD operations
-    handleUpdateList,
-    handleUpdateRecord,
-    addTagToList,
-    removeTagFromList,
-    addTagToRecord,
-    removeTagFromRecord,
-
-    // Utils
-    toast,
-    router,
-  };
+    notice, setNotice, busy, review, checkSavedList,
+    editingName: currentName ? editingName : null, setEditingName,
+    onNameEdit(id: string, value: string) {
+      const item = begin(id, 'list')
+      if (item) setEditingName({ id, value, version: item.version })
+    },
+    saveNameEdit() {
+      if (editingName) void change({ id: editingName.id, type: 'list', version: editingName.version }, 'name', editingName.value)
+    },
+    editingRecord, setEditingRecord,
+    onRecordFieldEdit(id: string, field: string, value: string) {
+      const item = begin(id, 'record')
+      if (item) { setRecordChange(item); setEditingRecord({ id, field, value }) }
+    },
+    saveRecordFieldEdit() {
+      if (!editingRecord || editingRecord.id !== recordChange?.id) return
+      void change(recordChange, editingRecord.field, editingRecord.value)
+    },
+    exclusion, setExclusion,
+    onUpdateRecordStatus(id: string, status: string) {
+      if (status !== 'doNotContact' && status !== 'returnedMail') return
+      const target = begin(id, 'record')
+      if (target) setExclusion({ target, status })
+    },
+    confirmExclusion() {
+      if (!exclusion || pending.current) return
+      setExclusion(null)
+      void change(exclusion.target, 'status', exclusion.status)
+    },
+    campaign: validCampaign ? campaign : undefined, setCampaign,
+    onOpenCampaignModal: (items: CampaignUsage[], title: string) => setCampaign({ items, title, directory: lists, page }),
+  }
 }

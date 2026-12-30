@@ -28,10 +28,8 @@ describe('resolveProofInputs', () => {
       state: 'NY',
       zip_code: '10001',
     }
-    const inputs = resolveProofInputs({
-      design,
-      listData: { dataSource: 'manual_entry', manualRecords: [record], totalRecords: 1 },
-    })
+    const listData = { dataSource: 'manual_entry', manualRecords: [record], totalRecords: 1 }
+    const inputs = resolveProofInputs({ design, listData })
     assert.equal(inputs.recipient.firstName, 'Ada')
     assert.equal(inputs.recipient.lastName, 'Lovelace')
     assert.equal(inputs.recipient.addressLine1, '1 Analytical Way')
@@ -60,6 +58,13 @@ describe('resolveProofInputs', () => {
     assert.equal(inputs.sender.firstName, 'Yel')
     assert.equal(inputs.sender.company, 'YLS')
     assert.equal(inputs.sender.phone, '555-0100')
+  })
+
+  it('stops on an ambiguous paper size or orientation before rendering', () => {
+    for (const invalid of [{ formatId: 'bogus' }, { formatId: 'constructor' }, { formatId: '' },
+      { formatId: null }, { orientation: 'clockwise' }, { orientation: null }]) {
+      assert.throws(() => resolveProofInputs({ design: { designJson: { ...design.designJson, ...invalid } } }))
+    }
   })
 
   it('honors an explicit designer formatId, defaulting otherwise', () => {

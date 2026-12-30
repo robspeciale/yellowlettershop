@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "cases": [
+    {"id":"concurrent","reservations":1,"attempts":1,"settlements":1},
+    {"id":"retry-new-key","reservations":1,"attempts":1,"settlements":1},
+    {"id":"changed-selection","reservations":1,"attempts":1,"settlements":1},
+    {"id":"wrong-scope","reservations":1,"attempts":1,"settlements":0},
+    {"id":"lost-response-restart","reservations":1,"attempts":1,"settlements":0},
+    {"id":"partial-results","reservations":1,"attempts":1,"settlements":0},
+    {"id":"duplicate-completion","reservations":1,"attempts":1,"settlements":1},
+    {"id":"late-confirmation","reservations":1,"attempts":1,"settlements":1},
+    {"id":"changed-cost","reservations":1,"attempts":1,"settlements":1},
+    {"id":"invalid-input","reservations":0,"attempts":0,"settlements":0}
+  ]
+}

@@ -11,8 +11,17 @@ export class EmailNotConfiguredError extends Error {
   }
 }
 
+// Keep checkout moving if a provider stops responding. Timeout may follow
+// acceptance, so a failed call never authorizes a resend.
+const transportOptions = () => ({
+  signal: AbortSignal.timeout(5000),
+  redirect: 'error' as const,
+  cache: 'no-store' as const,
+})
+
 async function sendViaResend(cfg: EmailConfig, to: string, content: EmailContent): Promise<void> {
   const res = await fetch('https://api.resend.com/emails', {
+    ...transportOptions(),
     method: 'POST',
     headers: {
       Authorization: `Bearer ${cfg.apiKey}`,
@@ -27,7 +36,7 @@ async function sendViaResend(cfg: EmailConfig, to: string, content: EmailContent
     }),
   })
   if (!res.ok) {
-    throw new Error(`Resend send failed (${res.status}): ${await res.text()}`)
+    throw new Error(`Resend send failed (${res.status})`)
   }
 }
 
@@ -40,6 +49,7 @@ async function sendViaMailgun(cfg: EmailConfig, to: string, content: EmailConten
     text: content.text,
   })
   const res = await fetch(`https://api.mailgun.net/v3/${cfg.domain}/messages`, {
+    ...transportOptions(),
     method: 'POST',
     headers: {
       Authorization: `Basic ${Buffer.from(`api:${cfg.apiKey}`).toString('base64')}`,
@@ -48,7 +58,7 @@ async function sendViaMailgun(cfg: EmailConfig, to: string, content: EmailConten
     body: form.toString(),
   })
   if (!res.ok) {
-    throw new Error(`Mailgun send failed (${res.status}): ${await res.text()}`)
+    throw new Error(`Mailgun send failed (${res.status})`)
   }
 }
 
@@ -71,14 +81,14 @@ export async function sendEmail(to: string, content: EmailContent): Promise<void
  */
 export async function trySendEmail(to: string | null | undefined, content: EmailContent): Promise<boolean> {
   if (!to) {
-    console.error(`Email skipped — no recipient address for "${content.subject}"`)
+    console.error('Email skipped because no verified recipient was available')
     return false
   }
   try {
     await sendEmail(to, content)
     return true
-  } catch (err) {
-    console.error(`Email send failed for "${content.subject}" to ${to}:`, err)
+  } catch {
+    console.error('Email acceptance could not be confirmed')
     return false
   }
 }

@@ -1,19 +1,21 @@
 import { createClient } from '@/utils/supabase/client'
+import { blockListChange } from '@/lib/mailing-lists/list-recovery'
+import type { ListEdit, RecordEdit } from '@/lib/mailing-lists/list-edits'
+export { updateMailingList, updateMailingListRecord } from '@/lib/mailing-lists/list-edits'
+import { rejectStandaloneRows } from '@/lib/jobs/deferred-jobs'
 import type {
   MailingList,
   MailingListRecord,
   Tag,
-  Campaign,
 } from '@/types/supabase'
 
 // Re-exporting ListCriteria for now, but this could be moved to a more specific file.
-import type { ListCriteria } from '@/types/list-builder';
 export type { ListCriteria } from '@/types/list-builder';
 
 // Payload types for creating and updating records.
 // These provide a clear API for the functions below.
 export type CreateMailingListPayload = Pick<MailingList, 'name' | 'description'> & {
-  source_criteria?: Record<string, any>
+  source_criteria?: Record<string, unknown>
   source_type?: 'upload' | 'list_builder' | 'manual' | 'imported'
 };
 export type UpdateMailingListPayload = Omit<Partial<MailingList>, 'id' | 'created_by' | 'created_at' | 'user_id' | 'team_id'>;
@@ -33,15 +35,19 @@ export async function getMailingLists(): Promise<MailingList[]> {
       *,
       tags:mailing_list_tags(tag:tags(*))
     `)
+    .eq('is_active', true)
+    .is('metadata->orderUploadStage', null)
     .order('created_at', { ascending: false })
 
   if (error) {
-    const msg = String((error as any)?.message || error)
+    const msg = String(error.message || error)
     const missingRel = msg.includes('relationship') && msg.includes('mailing_list_tags')
     if (missingRel) {
       const fallback = await supabase
         .from('mailing_lists')
         .select('*')
+        .eq('is_active', true)
+        .is('metadata->orderUploadStage', null)
         .order('created_at', { ascending: false })
       if (fallback.error) throw fallback.error
       return fallback.data || []
@@ -61,53 +67,17 @@ export async function getMailingList(id: string): Promise<MailingList> {
       records:mailing_list_records(*)
     `)
     .eq('id', id)
+    .eq('is_active', true)
+    .is('metadata->orderUploadStage', null)
     .single()
 
   if (error) throw error
   return data
 }
 
-export async function createMailingList(list: CreateMailingListPayload): Promise<MailingList> {
-  const supabase = createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  
-  const { data, error } = await supabase
-    .from('mailing_lists')
-    .insert({
-      ...list,
-      created_by: user?.id,
-      version: 1,
-    })
-    .select()
-    .single()
-
-  if (error) throw error
-  return data
-}
-
-export async function updateMailingList(id: string, updates: UpdateMailingListPayload): Promise<MailingList> {
-  const supabase = createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  
-  const { data, error } = await supabase
-    .from('mailing_lists')
-    .update({
-      ...updates,
-      updated_at: new Date().toISOString()
-    })
-    .eq('id', id)
-    .select()
-    .single()
-
-  if (error) throw error
-  return data
-}
-
-export async function deleteMailingList(id: string): Promise<void> {
-  const supabase = createClient()
-  const { error } = await supabase.from('mailing_lists').delete().eq('id', id)
-  if (error) throw error
-}
+// Deleting a list also removes associated recipients, exclusions and history.
+export const createMailingList: (list: CreateMailingListPayload) => Promise<MailingList> = blockListChange
+export const deleteMailingList: (id: string, scope?: ListEdit) => Promise<void> = blockListChange
 
 // =================================================================================
 // Mailing List Record Functions
@@ -124,9 +94,12 @@ export async function getMailingListRecords(
   }
 ): Promise<{ data: MailingListRecord[]; count: number }> {
   const supabase = createClient()
+  // Uploads stay inactive until all batches are saved. Filter the parent before counting records.
   let query = supabase
     .from('mailing_list_records')
-    .select('*, tags:record_tags(tag:tags(*))', { count: 'exact' })
+    .select('*, mailing_lists!inner()', { count: 'exact' })
+    .eq('mailing_lists.is_active', true)
+    .is('mailing_lists.metadata->orderUploadStage', null)
 
   if (listId) {
     query = query.eq('mailing_list_id', listId)
@@ -142,92 +115,22 @@ export async function getMailingListRecords(
 
   const { data, error, count } = await query
     .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
     .range(filters?.offset || 0, (filters?.offset || 0) + (filters?.limit || 10) - 1)
 
   if (error) throw error
   return { data: data || [], count: count || 0 }
 }
 
-export async function createMailingListRecord(
-  mailingListId: string,
-  recordData: Omit<MailingListRecord, 'id' | 'created_at' | 'updated_at'>
-): Promise<MailingListRecord> {
-  const supabase = createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  
-  if (!user) throw new Error('User not authenticated')
-  
-  const { data, error } = await supabase
-    .from('mailing_list_records')
-    .insert({
-      ...recordData,
-      mailing_list_id: mailingListId,
-      usage_count: 0,
-      validation_status: 'pending'
-    })
-    .select()
-    .single()
+export const createMailingListRecord: (
+  mailingListId: string, recordData: Omit<MailingListRecord, 'id' | 'created_at' | 'updated_at'>,
+) => Promise<MailingListRecord> = blockListChange
 
-  if (error) throw error
+export const deleteMailingListRecord: (id: string, scope?: RecordEdit) => Promise<void> = blockListChange
 
-  // Update mailing list record count (handled by database trigger)
-  
-  return data
-}
-
-export async function updateMailingListRecord(id: string, updates: UpdateMailingListRecordPayload): Promise<MailingListRecord> {
-  const supabase = createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  
-  const { data, error } = await supabase
-    .from('mailing_list_records')
-    .update({
-      ...updates,
-      modified_at: new Date().toISOString(),
-      modified_by: user?.id
-    })
-    .eq('id', id)
-    .select()
-    .single()
-
-  if (error) throw error
-  return data
-}
-
-export async function deleteMailingListRecord(id: string): Promise<void> {
-  const supabase = createClient()
-
-  const { error } = await supabase
-    .from('mailing_list_records')
-    .delete()
-    .eq('id', id)
-
-  if (error) throw error
-}
-
-export async function bulkImportRecords(listId: string, records: Partial<MailingListRecord>[]): Promise<MailingListRecord[]> {
-  const supabase = createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  
-  const recordsWithMetadata = records.map(record => ({
-    ...record,
-    mailing_list_id: listId,
-    validation_status: 'pending' as const,
-    record_data: (record as any).additional_data || {},
-    validation_results: {},
-    skip_trace_status: 'not_requested' as const,
-    skip_trace_data: {},
-    times_mailed: 0
-  }))
-  
-  const { data, error } = await supabase
-    .from('mailing_list_records')
-    .insert(recordsWithMetadata)
-    .select()
-
-  if (error) throw error
-  return data || []
-}
+export const bulkImportRecords: (
+  listId: string, records: Partial<MailingListRecord>[],
+) => Promise<MailingListRecord[]> = rejectStandaloneRows
 
 // =================================================================================
 // Tag Functions
@@ -259,53 +162,8 @@ export async function removeTagFromList(listId: string, tagId: string): Promise<
   if (error) throw error
 }
 
-export async function addTagToRecord(recordId: string, tagId: string): Promise<void> {
-  const supabase = createClient()
-  const { error } = await supabase.from('record_tags').insert({ mailing_list_record_id: recordId, tag_id: tagId })
-  if (error) throw error
-}
+export const addTagToRecord: (recordId: string, tagId: string) => Promise<void> = blockListChange
+export const removeTagFromRecord: (recordId: string, tagId: string) => Promise<void> = blockListChange
 
-export async function removeTagFromRecord(recordId: string, tagId: string): Promise<void> {
-  const supabase = createClient()
-  const { error } = await supabase.from('record_tags').delete().match({ mailing_list_record_id: recordId, tag_id: tagId })
-  if (error) throw error
-}
-
-// =================================================================================
-// Version History Functions
-// =================================================================================
-
-export type MailingListVersion = {
-  id: string
-  mailing_list_id: string
-  version_number: number
-  name: string
-  description?: string
-  record_count: number
-  criteria?: any
-  metadata?: any
-  change_description?: string
-  created_at: string
-}
-
-export async function getListVersionHistory(listId: string): Promise<MailingListVersion[]> {
-  const supabase = createClient()
-  const { data, error } = await supabase
-    .from('mailing_list_versions')
-    .select('*')
-    .eq('mailing_list_id', listId)
-    .order('created_at', { ascending: false })
-
-  if (error) throw error
-  return (data as MailingListVersion[]) || []
-}
-
-// =================================================================================
-// Other Functions
-// =================================================================================
-
-// Note: The 'updateListRecordCount' function was removed because this is now handled
-// by a database trigger for better reliability and performance.
-
-// Note: The 'deduplicateRecords' function has been moved to 'mailing-lists-extended.ts'
-// to keep this file focused on core CRUD operations.
+export { getListVersionHistory } from '@/lib/mailing-lists/verified-list-history'
+export type { VersionSummary as MailingListVersion } from '@/lib/mailing-lists/verified-list-history'

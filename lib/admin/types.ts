@@ -94,29 +94,9 @@ export interface UpdatePricingInput {
   metadata?: Record<string, unknown>;
 }
 
-export interface AdminUserFilters {
-  search?: string;
-  role?: string;
-  status?: 'active' | 'suspended' | 'banned';
-  sortBy?: 'created_at' | 'full_name' | 'email' | 'last_sign_in_at';
-  sortOrder?: 'asc' | 'desc';
-  page?: number;
-  limit?: number;
-}
+export type AdminUserFilters = import('./directory-contract').DirectoryFilters;
 
-export interface AdminOrderFilters {
-  search?: string;
-  status?: string;
-  userId?: string;
-  dateFrom?: string;
-  dateTo?: string;
-  amountMin?: number;
-  amountMax?: number;
-  sortBy?: 'created_at' | 'submitted_at' | 'status';
-  sortOrder?: 'asc' | 'desc';
-  page?: number;
-  limit?: number;
-}
+export type AdminOrderFilters = import('zod').infer<typeof import('./history-contract').filtersSchema>;
 
 export interface AuditLogEntry {
   id: string;

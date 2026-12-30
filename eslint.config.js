@@ -12,6 +12,7 @@ module.exports = [
     ignores: [
       '.next/**',
       'node_modules/**',
+      'archive/design-preview-3d/**',
       'out/**',
       'public/**',
       'dist/**',

@@ -14,5 +14,9 @@ export const DESIGNER_FONTS: DesignerFont[] = [
 ]
 
 export function getFontFamily(fontId?: string, fonts = DESIGNER_FONTS) {
-  return fonts.find((font) => font.id === fontId && font.enabled)?.cssFamily ?? fonts[0]?.cssFamily ?? DESIGNER_FONTS[0].cssFamily
+  const stock = ["Arial", "Helvetica"].includes(fontId ?? "") ? "arial" :
+    ["Times", "Times New Roman", "Times-Roman"].includes(fontId ?? "") ? "times" :
+    ["Courier", "Courier New"].includes(fontId ?? "") ? "courier" : fontId ?? "arial"
+  return fonts.find(font => font.id === stock && font.enabled)?.cssFamily ??
+    DESIGNER_FONTS.find(font => font.id === stock)?.cssFamily ?? DESIGNER_FONTS[0].cssFamily
 }

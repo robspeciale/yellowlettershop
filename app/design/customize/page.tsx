@@ -1,46 +1,50 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { User } from "@supabase/supabase-js"
 import { Loader2 } from "lucide-react"
+import { DesignConflict } from "./design-conflict"
+import { DesignVisit, RecoveryHold, useDesignTransition, type EditorVisit } from "./design-visit"
 import { CanvasArea } from "@/components/designer/canvas-area"
+import { EditorArtwork } from "@/components/designer/editor-artwork"
 import { DesignerHeader } from "@/components/designer/designer-header"
 import { DesignerWorkspaceSidebar } from "@/components/designer/designer-workspace-sidebar"
 import { HelpButton } from "@/components/designer/help-button"
 import { PagesPanel } from "@/components/designer/pages-panel"
 import { PreviewModal } from "@/components/designer/preview-modal"
 import { ConfirmDialog } from "@/components/designer/ui/confirm-dialog"
-import { DESIGN_TEMPLATES, DESIGNER_STORAGE_KEY, createDesignerDocument } from "@/components/designer/designer-templates"
-import { specRectsPx, withFormatId } from "@/components/designer/mail-spec"
-import { createClient } from "@/utils/supabase/client"
+import { DESIGN_TEMPLATES } from "@/components/designer/designer-templates"
+import { canvasGuides, specRectsPx } from "@/components/designer/mail-spec"
+import { loadDesignBackup, recoverDesign, storeDesignBackup, type Recovered } from "./recovery"
+import { PrivateDraftSession, useDraftSession } from "@/components/orders/private-draft-session"
+import { readDraft } from "@/lib/orders/submission"
 import { useDesignerFonts } from "@/hooks/use-designer-fonts"
+import type { ImageDestination } from "@/components/designer/image-placement"
 import { useDesignerImages } from "@/hooks/use-designer-images"
 import { useDesignerShortcuts } from "@/hooks/use-designer-shortcuts"
 import { useDesignerAutosave } from "@/hooks/use-designer-autosave"
+import { useDesignerSave } from "@/hooks/use-designer-save"
 import { useDesignerDocument } from "@/hooks/use-designer-document"
 import { designerRootClass } from "@/components/designer/designer-type"
-import type { DesignElement, DesignerDocument, DesignerMode, DesignerPage, Tool, WorkspacePanel } from "@/types/designer"
+import type { DesignerMode, DesignerPage, Tool, WorkspacePanel } from "@/types/designer"
 
-type StoredDesignerState = { document: DesignerDocument }
-function loadStoredDesignerState(): StoredDesignerState | null {
-  try {
-    const raw = window.localStorage.getItem(DESIGNER_STORAGE_KEY)
-    return raw ? (JSON.parse(raw) as StoredDesignerState) : null
-  } catch {
-    return null
-  }
-}
-function normalizeElements(elements: DesignElement[]) {
-  return elements.map((element, index) => ({
-    ...element,
-    name: element.name || `${element.type} ${index + 1}`,
-    zIndex: element.zIndex || index + 1,
-  })) as DesignElement[]
-}
+import { initialDesign } from "@/lib/orders/product-catalog"
+import type { OrderState } from "@/types/orders"
 
 export default function DesignCustomizerPage() {
-  const [user, setUser] = useState<User | null>(null)
+  return <PrivateDraftSession>
+    <Suspense fallback={<p role="status">Checking your design…</p>}>
+      <DesignVisit>{visit => <DesignEditor key={visit.id ?? 'standalone'} visit={visit} />}</DesignVisit>
+    </Suspense>
+  </PrivateDraftSession>
+}
+
+function DesignEditor({ visit }: { visit: EditorVisit }) {
+  const session = useDraftSession()
+  const { id, switching, current } = visit
+  const observed = useRef<ReturnType<typeof loadDesignBackup>>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [choice, setChoice] = useState<Recovered | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [activeTool, setActiveTool] = useState<Tool>("text")
   const [activePanel, setActivePanel] = useState<WorkspacePanel>("modules")
@@ -52,15 +56,18 @@ export default function DesignCustomizerPage() {
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const [imageReplaceTarget, setImageReplaceTarget] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<string | null>(null)
+  const [pendingTemplate, setPendingTemplate] = useState<string | null>(null)
   const router = useRouter()
   const fonts = useDesignerFonts()
-  const designerImages = useDesignerImages(Boolean(user))
-  const supabase = useMemo(() => createClient(), [])
 
-  const saveDesignRef = useRef<() => Promise<void>>(async () => {})
+  const order = useRef<{ id: string; updatedAt: string; state: OrderState } | null>(null)
+  const [orderError, setOrderError] = useState<string | null>(null)
+  const [submitted, setSubmitted] = useState<string | null>(null)
+  const saveDesignRef = useRef<() => Promise<unknown>>(async () => undefined)
+  const [placing, setPlacing] = useState(false)
   const autosave = useDesignerAutosave({
-    enabled: Boolean(user),
-    onSave: () => saveDesignRef.current(),
+    enabled: loaded && !placing && !switching,
+    onSave: async () => { await saveDesignRef.current() },
   })
   const doc = useDesignerDocument({
     activePage,
@@ -78,85 +85,115 @@ export default function DesignCustomizerPage() {
   const { documentState, canvasSize, activeElements } = doc
   const selectedElementData = activeElements.find((element) => element.id === selectedElement) ?? null
   const templateOptions = useMemo(() => DESIGN_TEMPLATES.map(({ id, name }) => ({ id, name })), [])
+  const template = templateOptions.find(item => item.id === pendingTemplate)
   const specRects = useMemo(
     () => specRectsPx(doc.formatId, documentState.orientation),
     [doc.formatId, documentState.orientation],
   )
   const activeBackground = documentState.backgrounds?.[activePage]
+  const placement = useMemo(() => {
+    if (!loaded || isPreviewOpen || pendingTemplate || pendingDelete) return null
+    let where: ImageDestination
+    if (activePanel === "background") where = { kind: "background" }
+    else if (activePanel === "modules" && activeTool === "images") {
+      where = imageReplaceTarget ? { kind: "replace", target: imageReplaceTarget } : { kind: "insert" }
+    } else return null
+    return { documentState, activePage, selectedElement, mode, where }
+  }, [activePage, activePanel, activeTool, documentState, imageReplaceTarget, isPreviewOpen, loaded,
+    mode, pendingDelete, pendingTemplate, selectedElement])
+  useEffect(() => {
+    if (imageReplaceTarget && (selectedElement !== imageReplaceTarget || activePanel !== "modules" ||
+        activeTool !== "images" || selectedElementData?.type !== "image" || selectedElementData.locked ||
+        selectedElementData.hidden)) setImageReplaceTarget(null)
+  }, [activePanel, activeTool, imageReplaceTarget, selectedElement, selectedElementData])
 
   useEffect(() => {
-    const checkAuth = async () => {
+    let active = true
+    const loadDesign = async () => {
       try {
-        const { data, error } = await supabase.auth.getUser()
-        if (!data.user || error) {
-          router.replace("/?auth=login&redirectedFrom=/design/customize")
+        let draftId = id
+        let local = loadDesignBackup(session.owner, draftId)
+        if (!draftId && local?.linked) {
+          draftId = local.linked
+          local = loadDesignBackup(session.owner, draftId)
+        }
+        observed.current = local
+        let stored
+        if (draftId) {
+          const draft = await readDraft(draftId, session.request)
+          if (!active) return
+          await session.verifyOwner()
+          if (!active || session.signal.aborted) return
+          if ('submittedOrderId' in draft) {
+            setSubmitted(draft.submittedOrderId)
+            return
+          }
+          const { orderState, updatedAt } = draft
+          order.current = { id: draftId, state: orderState, updatedAt }
+          const design = orderState.designAndContent?.design ?? orderState.design
+          stored = recoverDesign(design, local, updatedAt, draftId)
+        } else {
+          stored = recoverDesign(undefined, local)
+        }
+        if (stored?.conflict) {
+          setChoice(stored)
           return
         }
-        const stored = loadStoredDesignerState()
-        const initialDocument = withFormatId(stored?.document ?? createDesignerDocument())
-        const normalizedDocument = {
-          ...initialDocument,
-          pages: {
-            front: normalizeElements(initialDocument.pages.front),
-            back: normalizeElements(initialDocument.pages.back),
-          },
+        if (stored?.pending) setUnlinked(stored)
+        let next = stored?.document
+        if (!next) {
+          const catalog = await session.request('/api/orders/catalog')
+          if (!catalog.ok) throw Error('Catalog unavailable')
+          const { product } = await catalog.json()
+          if (!active) return
+          await session.verifyOwner()
+          if (!active || session.signal.aborted) return
+          next = initialDesign(undefined, product) ?? undefined
         }
-        doc.hydrate(normalizedDocument)
-        if (stored) autosave.setRecovered(new Date(initialDocument.updatedAt).toLocaleTimeString())
+        if (!next) {
+          setOrderError("New print designs are paused while we confirm sizes and prices. You can still open a saved design.")
+          return
+        }
+        doc.hydrate(next, stored?.target)
+        if (stored) autosave.setRecovered(new Date(next.updatedAt).toLocaleTimeString())
         else autosave.setIdle()
-        setUser(data.user)
-      } catch (error) {
-        console.error("Error checking authentication:", error)
-        router.replace("/?auth=login&redirectedFrom=/design/customize")
+        setLoaded(true)
+      } catch {
+        if (!active || session.signal.aborted) return
+        setOrderError("We could not verify this design. Your saved artwork and browser copy are unchanged. Reopen the original draft or ask for help.")
       } finally {
-        setIsLoading(false)
+        if (active && !session.signal.aborted) setIsLoading(false)
       }
     }
-    void checkAuth()
-    // Mount-once auth bootstrap (matches prior behavior). doc.hydrate is stable;
-    // autosave setters are intentionally not deps.
+    void loadDesign()
+    return () => { active = false }
+    // Hydrate once per visit. Editing must not restart draft recovery. The
+    // reply can arrive while another design is selected. Keep it hidden, so a
+    // return before the switch completes does not wait for a discarded read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router, supabase])
+  }, [session, id])
 
-  const saveDesign = useCallback(async () => {
-    const nextDocument = { ...documentState, updatedAt: new Date().toISOString() }
-    const payload: StoredDesignerState = { document: nextDocument }
-    window.localStorage.setItem(DESIGNER_STORAGE_KEY, JSON.stringify(payload))
-    // localStorage (not sessionStorage) so the order tab — which the designer
-    // opens in a SEPARATE tab — can pick the design up on focus.
-    window.localStorage.setItem("yls.pendingOrderDesign", JSON.stringify(nextDocument))
+  // Open a submitted order only while its own link is selected.
+  useEffect(() => {
+    if (submitted && !switching && current()) router.replace('/orders/' + submitted)
+  }, [submitted, switching, current, router])
 
-    try {
-      const { data: sessionData } = await supabase.auth.getSession()
-      const token = sessionData.session?.access_token
-      if (!token) {
-        autosave.setLocalOnly()
-        return
-      }
-      const response = await fetch("/api/design/save", {
-        method: nextDocument.designId ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          designId: nextDocument.designId,
-          designState: nextDocument,
-          name: nextDocument.templateName,
-          templateId: nextDocument.templateId,
-        }),
-      })
-      const result = (await response.json()) as { designId?: string; error?: string }
-      if (!response.ok) throw new Error(result.error ?? "Design save failed")
-      const savedDocument = { ...nextDocument, designId: result.designId ?? nextDocument.designId }
-      doc.setDocumentState(savedDocument)
-      window.localStorage.setItem("yls.pendingOrderDesign", JSON.stringify(savedDocument))
-      autosave.setSaved(new Date(savedDocument.updatedAt).toLocaleTimeString())
-    } catch (error) {
-      if (process.env.NODE_ENV === "development") {
-        console.info("Server save skipped:", error instanceof Error ? error.message : error)
-      }
-      autosave.setError()
-    }
-  }, [autosave, doc, documentState, supabase])
+  const { saveDesign, savingDesign, continueToOrder, returning, unlinked, setUnlinked, hasConflict,
+    startSeparateCopy, linkPending, needsCopy } = useDesignerSave({
+    session, order, doc, autosave, loaded: loaded && !placing && !switching, current, observed, onProblem: setOrderError,
+    onReturn: id => router.replace('/orders/new?draftId=' + encodeURIComponent(id)),
+  })
 
+  const transition = useDesignTransition({
+    visit, session, observed, draft: order.current, artwork: documentState, target: doc.target,
+    busy: savingDesign || linkPending,
+    // Until an online save is confirmed, the browser copy may be the only
+    // other one. This includes a save that is still running.
+    changed: loaded && !unlinked && (needsCopy || savingDesign || ['dirty', 'error', 'unconfirmed'].includes(autosave.status)),
+  })
+  const designerImages = useDesignerImages(
+    switching || returning || unlinked ? null : placement, doc.applyDesignerImage, setPlacing, savingDesign,
+  )
   useEffect(() => {
     saveDesignRef.current = saveDesign
   }, [saveDesign])
@@ -173,6 +210,7 @@ export default function DesignCustomizerPage() {
   )
 
   useDesignerShortcuts({
+    canEdit: () => loaded && !switching && !returning && !unlinked && !isPreviewOpen && current(),
     selectedElement,
     onClearSelection: () => setSelectedElement(null),
     onDelete: requestDeleteElement,
@@ -184,11 +222,6 @@ export default function DesignCustomizerPage() {
       if (el) doc.updateElement(id, { x: el.x + dx, y: el.y + dy })
     },
   })
-
-  const continueToOrder = async () => {
-    await saveDesign()
-    router.push("/orders/new?source=design_tool")
-  }
 
   const handleReplaceImageRequest = (id: string) => {
     setSelectedElement(id)
@@ -205,19 +238,64 @@ export default function DesignCustomizerPage() {
     })
   }
 
-  if (isLoading) return <div className="flex min-h-screen items-center justify-center"><Loader2 className="mr-2 h-6 w-6 animate-spin" />Loading...</div>
-  if (!user) return null
+  if (switching) return transition.blocked
+    ? <RecoveryHold draftId={id} retry={transition.retry} />
+    : <p className="px-6 py-12" role="status">Checking your changes before opening the next design…</p>
+  if (isLoading || returning) return <div className="flex min-h-screen items-center justify-center"><Loader2 className="mr-2 h-6 w-6 animate-spin" />Loading...</div>
+  if (unlinked || choice?.conflict) return (
+    <DesignConflict
+      pending={Boolean(unlinked)}
+      onCheck={continueToOrder}
+      onRestore={choice?.conflict ? () => {
+        const document = { ...choice.document, designId: undefined }
+        const target = { id: crypto.randomUUID() }
+        if (!storeDesignBackup(session.owner, order.current?.id, {
+          document, target, draftRevision: order.current?.updatedAt, attempt: crypto.randomUUID(),
+        }, choice.attempt, observed)) {
+          setOrderError("The browser copy changed or could not be saved. Reopen your draft to check it.")
+          return
+        }
+        setOrderError(null)
+        doc.hydrate(document, target)
+        setChoice(null)
+        setLoaded(true)
+        autosave.setDirty()
+      } : undefined}
+      onReturn={() => router.push(order.current
+        ? '/orders/new?draftId=' + encodeURIComponent(order.current.id) : '/dashboard')}
+      existing={Boolean(order.current)} error={orderError}
+    />
+  )
+  if (!loaded) return orderError ? (
+    <main className="mx-auto max-w-xl space-y-4 px-6 py-16">
+      <h1 className="text-2xl font-semibold">Design unavailable</h1>
+      <p role="alert">{orderError}</p>
+      <button className="underline" onClick={() => router.push(order.current
+        ? '/orders/new?draftId=' + encodeURIComponent(order.current.id) : '/dashboard')}>
+        {order.current ? 'Return to your draft' : 'Return to dashboard'}
+      </button>
+    </main>
+  ) : null
 
   return (
     <div className={`flex h-screen flex-col overflow-hidden bg-gray-100 text-gray-900 dark:bg-gray-900 dark:text-gray-50 ${designerRootClass}`}>
+      {orderError && <p role="alert" className="px-4 py-2 text-sm">{orderError}</p>}
+      {hasConflict && (
+        <div className="flex flex-wrap gap-3 px-4 pb-2 text-sm">
+          <span>The saved version has changed. Leave it intact and keep your edits as a copy.</span>
+          <button type="button" className="underline" onClick={startSeparateCopy}>Create a separate copy</button>
+        </div>
+      )}
       <DesignerHeader
         onUndo={doc.handleUndo}
         onRedo={doc.handleRedo}
         onSave={saveDesign}
+        saveDisabled={hasConflict || savingDesign || placing}
+        previewDisabled={placing}
         onPreview={() => setIsPreviewOpen(true)}
         onNext={continueToOrder}
-        onToggleOrientation={() => doc.commitDocument({ ...documentState, orientation: documentState.orientation === "portrait" ? "landscape" : "portrait" })}
-        onTemplateChange={doc.handleTemplateChange}
+        onToggleOrientation={doc.toggleOrientation}
+        onTemplateChange={setPendingTemplate}
         onFormatChange={doc.setFormat}
         canUndo={doc.historyIndex > 0}
         canRedo={doc.historyIndex < doc.history.length - 1}
@@ -227,69 +305,94 @@ export default function DesignCustomizerPage() {
         templates={templateOptions}
         savedLabel={autosave.label}
       />
-      <main className="flex flex-1 overflow-hidden">
-        <DesignerWorkspaceSidebar
-          activePanel={activePanel}
-          activeTool={activeTool}
-          elements={activeElements}
-          canvasSize={canvasSize}
-          fonts={fonts}
-          selectedElement={selectedElementData}
-          selectedElementId={selectedElement}
-          savedImages={designerImages.images}
-          imageLibraryError={designerImages.error}
-          isLoadingImages={designerImages.isLoading}
-          isUploadingImage={designerImages.isUploading}
-          imagePickerMode={imageReplaceTarget ? "replace" : "insert"}
-          onPanelChange={setActivePanel}
-          onToolChange={(tool) => { setActiveTool(tool); if (tool !== "images") setImageReplaceTarget(null) }}
-          onAddModule={doc.addElement}
-          onUploadImage={async (file, name) => doc.applyDesignerImage(await designerImages.uploadImage(file, name))}
-          onInsertImage={doc.applyDesignerImage}
-          onSelectElement={(id) => { setSelectedElement(id); setActivePanel("inspector") }}
-          onUpdateElement={doc.updateElement}
-          onMoveLayer={doc.moveLayer}
-          onReorderLayers={doc.reorderLayers}
-          onToggleHidden={(id) => doc.updateElement(id, { hidden: !activeElements.find((element) => element.id === id)?.hidden })}
-          onToggleLocked={(id) => doc.updateElement(id, { locked: !activeElements.find((element) => element.id === id)?.locked })}
-          onDuplicate={doc.duplicateElement}
-          onDelete={requestDeleteElement}
-          onReplaceImageRequest={handleReplaceImageRequest}
-          activePage={activePage}
-          pageBackground={activeBackground}
-          onBackgroundChange={handleBackgroundChange}
-          specRects={specRects}
-        />
-        <CanvasArea
-          elements={activeElements}
-          fonts={fonts}
-          selectedElement={selectedElement}
-          mode={mode}
-          onModeChange={setMode}
-          onSelectElement={(id) => {
-            setSelectedElement(id)
-            if (id) setActivePanel("inspector")
-          }}
-          zoom={zoom}
-          onZoomChange={setZoom}
-          pan={pan}
-          onPanChange={setPan}
-          onUpdateElement={doc.updateElement}
-          onDeleteElement={requestDeleteElement}
-          onDuplicateElement={doc.duplicateElement}
-          onToggleLock={(id) => doc.updateElement(id, { locked: !activeElements.find((element) => element.id === id)?.locked })}
-          onDropModule={doc.addElement}
-          onDropAsset={doc.dropAsset}
-          canvasSize={canvasSize}
-          specRects={specRects}
-          background={activeBackground}
-          onReplaceImageRequest={handleReplaceImageRequest}
-        />
-        <div className="w-48 border-l border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
-          <PagesPanel activePage={activePage} onPageChange={setActivePage} orientation={documentState.orientation} />
+      {designerImages.transfers && placement && (placing || designerImages.message || designerImages.error) && (
+        <div role="status" className="flex flex-wrap items-center gap-3 px-4 py-2 text-sm">
+          {placing ? "Checking your image before you save or continue." : designerImages.message}
+          <button type="button" className="underline"
+            disabled={placing || designerImages.isLoading}
+            onClick={() => { void designerImages.loadImages() }}>Check image library again</button>
         </div>
-      </main>
-      {isPreviewOpen && <PreviewModal documentState={documentState} canvasSize={canvasSize} onClose={() => setIsPreviewOpen(false)} />}
+      )}
+      <EditorArtwork elements={activeElements} page={activePage} background={activeBackground}
+        transfers={designerImages.transfers}>
+        <main className="flex flex-1 overflow-hidden">
+          <DesignerWorkspaceSidebar
+            activePanel={activePanel}
+            activeTool={activeTool}
+            elements={activeElements}
+            canvasSize={canvasSize}
+            fonts={fonts}
+            selectedElement={selectedElementData}
+            selectedElementId={selectedElement}
+            savedImages={designerImages.images}
+            imageLibraryError={designerImages.error}
+            isLoadingImages={designerImages.isLoading}
+            isUploadingImage={placing}
+            imagePickerMode={imageReplaceTarget ? "replace" : "insert"}
+            onPanelChange={setActivePanel}
+            onToolChange={(tool) => { setActiveTool(tool); if (tool !== "images") setImageReplaceTarget(null) }}
+            onAddModule={doc.addElement}
+            onUploadImage={designerImages.uploadImage}
+            onInsertImage={designerImages.chooseImage}
+            onSelectElement={(id) => { setSelectedElement(id); setActivePanel("inspector") }}
+            onUpdateElement={doc.updateElement}
+            onMoveLayer={doc.moveLayer}
+            onReorderLayers={doc.reorderLayers}
+            onToggleHidden={(id) => doc.updateElement(id, { hidden: !activeElements.find((element) => element.id === id)?.hidden })}
+            onToggleLocked={(id) => doc.updateElement(id, { locked: !activeElements.find((element) => element.id === id)?.locked })}
+            onDuplicate={doc.duplicateElement}
+            onDelete={requestDeleteElement}
+            onReplaceImageRequest={handleReplaceImageRequest}
+            activePage={activePage}
+            pageBackground={activeBackground}
+            onBackgroundChange={handleBackgroundChange}
+            specRects={specRects}
+          />
+          <CanvasArea
+            elements={activeElements}
+            fonts={fonts}
+            selectedElement={selectedElement}
+            mode={mode}
+            onModeChange={setMode}
+            onSelectElement={(id) => {
+              setSelectedElement(id)
+              if (id) setActivePanel("inspector")
+            }}
+            zoom={zoom}
+            onZoomChange={setZoom}
+            pan={pan}
+            onPanChange={setPan}
+            onUpdateElement={doc.updateElement}
+            onDeleteElement={requestDeleteElement}
+            onDuplicateElement={doc.duplicateElement}
+            onToggleLock={(id) => doc.updateElement(id, { locked: !activeElements.find((element) => element.id === id)?.locked })}
+            onDropModule={doc.addElement}
+            onDropAsset={designerImages.chooseImage}
+            canvasSize={canvasSize}
+            specRects={canvasGuides(specRects, activePage)}
+            background={activeBackground}
+            onReplaceImageRequest={handleReplaceImageRequest}
+          />
+          <div className="w-48 border-l border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
+            <PagesPanel activePage={activePage} onPageChange={page => {
+          setImageReplaceTarget(null)
+          setSelectedElement(null)
+          setActivePage(page)
+        }} orientation={documentState.orientation} />
+          </div>
+        </main>
+      </EditorArtwork>
+      {isPreviewOpen && (
+        <PreviewModal
+          request={session.request}
+          documentState={documentState}
+          canvasSize={canvasSize}
+          orderState={order.current?.state}
+          draftId={order.current?.id}
+          draftRevision={order.current?.updatedAt}
+          onClose={() => setIsPreviewOpen(false)}
+        />
+      )}
       <ConfirmDialog
         open={pendingDelete !== null}
         title="Remove this postage area?"
@@ -301,6 +404,18 @@ export default function DesignCustomizerPage() {
           setPendingDelete(null)
         }}
         onCancel={() => setPendingDelete(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(template)}
+        title={`Use ${template?.name ?? "this template"} for a new copy?`}
+        description="This replaces both sides in the editor. Your saved original stays unchanged. The new copy keeps your size and orientation. Check the artwork and mailing areas before you continue."
+        confirmLabel="Use template"
+        onConfirm={() => {
+          if (template) doc.handleTemplateChange(template.id)
+          setPendingTemplate(null)
+          setOrderError(null)
+        }}
+        onCancel={() => setPendingTemplate(null)}
       />
       <HelpButton />
     </div>

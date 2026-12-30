@@ -72,7 +72,7 @@ export function CanvasArea({
   const [activeGuides, setActiveGuides] = useState<SnapGuide[]>([])
   const [panStart, setPanStart] = useState<{ x: number; y: number; panX: number; panY: number } | null>(null)
   const visibleCount = elements.filter((element) => !element.hidden).length
-  const viewportRef = useRef<HTMLDivElement | null>(null)
+  const boardRef = useRef<HTMLDivElement | null>(null)
   const canvasScale = zoom / 100
   const currentPan = pan ?? { x: 0, y: 0 }
 
@@ -80,7 +80,6 @@ export function CanvasArea({
 
   return (
     <div
-      ref={viewportRef}
       className={`relative h-full w-full overflow-hidden bg-gray-200 dark:bg-gray-950 ${
         mode === "pan" ? "cursor-grab" : "cursor-default"
       }`}
@@ -109,9 +108,12 @@ export function CanvasArea({
       onDrop={(event) => {
         event.preventDefault()
         const payload = readDragPayload(event.dataTransfer)
-        const rect = viewportRef.current?.getBoundingClientRect()
-        if (!payload || !rect) return
-        const position = dropPointToCanvas(event, rect, currentPan, canvasScale)
+        const rect = boardRef.current?.getBoundingClientRect()
+        if (!payload || !rect || !rect.width || !rect.height || !Number.isFinite(canvasScale) || canvasScale <= 0) return
+        // The transformed board rectangle already includes centering and pan.
+        const position = dropPointToCanvas(event, rect, { x: 0, y: 0 }, canvasScale)
+        if (!Number.isFinite(position.x) || !Number.isFinite(position.y) || position.x < 0 || position.y < 0 ||
+            position.x >= canvasSize.width || position.y >= canvasSize.height) return
         // Keep-clear: don't drop new content onto a postage (stamp/indicia) box.
         const dropPoint = { x: position.x, y: position.y, width: 1, height: 1 }
         if (elements.some((el) => isPostageType(el.type) && rectsOverlap(dropPoint, el))) return
@@ -124,6 +126,7 @@ export function CanvasArea({
         style={{ transform: `translate(calc(-50% + ${currentPan.x}px), calc(-50% + ${currentPan.y}px)) scale(${canvasScale})` }}
       >
         <div
+          ref={boardRef}
           className="relative bg-white text-gray-950 shadow-lg"
           style={{ width: canvasSize.width, height: canvasSize.height }}
           onClick={() => {
@@ -131,8 +134,8 @@ export function CanvasArea({
             setEditingElement(null)
           }}
         >
-          <PageBackgroundLayer background={background} />
-          {visibleCount === 0 && <CanvasEmptyState />}
+          <PageBackgroundLayer background={background} bleed={specRects?.bleed} />
+          {visibleCount === 0 && !background?.image && !background?.color && <CanvasEmptyState />}
           {elements
             .filter((element) => !element.hidden)
             .sort((a, b) => a.zIndex - b.zIndex)
@@ -170,14 +173,15 @@ export function CanvasArea({
                     onReplaceImageRequest(element.id)
                     return
                   }
-                  setEditingElement(element.id)
+                  // Individual table cells manage their own edit targets.
+                  if (element.type === "text" && !element.locked) setEditingElement(element.id)
                 }}
                 style={{
                   zIndex: element.zIndex,
                   opacity: element.opacity ?? 1,
                 }}
-                className={`border-2 ${
-                  selectedElement === element.id ? "border-yellow-500" : "border-transparent hover:border-yellow-500/50"
+                className={`ring-2 ${
+                  selectedElement === element.id ? "ring-yellow-500" : "ring-transparent hover:ring-yellow-500/50"
                 } ${element.locked ? "cursor-not-allowed" : ""}`}
               >
                 {selectedElement === element.id && (
@@ -245,6 +249,8 @@ export function CanvasArea({
                     element={element}
                     fonts={fonts}
                     editing={editingElement === element.id}
+                    pilot={specRects?.textMetrics === "postcard_4x6"}
+                    onFinishEdit={() => setEditingElement(null)}
                     onEdit={() => setEditingElement(element.id)}
                     onUpdate={(updates) => onUpdateElement(element.id, updates)}
                   />

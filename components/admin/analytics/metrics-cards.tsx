@@ -1,94 +1,54 @@
-'use client';
+'use client'
 
-import { Card, CardContent } from '@/components/ui/card';
-import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import Link from 'next/link'
+import { ArrowUpRight, ShoppingBag, Users } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import type { ActivityCounts } from '@/lib/admin/dashboard-contract'
 
-interface MetricCardProps {
-  label: string;
-  value: string;
-  change: number;
-  subtitle?: string;
+function number(n:number|null) {
+  return n===null ? 'Unavailable' : n.toLocaleString('en-US')
 }
 
-function TrendIndicator({ change }: { change: number }) {
-  if (change === 0) {
-    return (
-      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-        <Minus className="h-3 w-3" /> No change
-      </span>
-    );
-  }
+type Props={ metrics:ActivityCounts; checkedAt:string; onRetry:()=>void }
 
-  const isPositive = change > 0;
+export function MetricsCards({metrics,checkedAt,onRetry}:Props) {
+  const groups=[
+    {label:'Order records',path:'orders',values:metrics.orders,icon:ShoppingBag},
+    {label:'User profiles',path:'users',values:metrics.users,icon:Users},
+  ]
+  const incomplete=groups.some(g=>Object.values(g.values).some(v=>v===null))
   return (
-    <span className={`inline-flex items-center gap-1 text-xs font-medium ${
-      isPositive ? 'text-emerald-500' : 'text-red-500'
-    }`}>
-      {isPositive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-      {isPositive ? '+' : ''}{change}% vs last month
-    </span>
-  );
-}
-
-interface MetricsCardsProps {
-  metrics: {
-    revenue: { total: number; thisMonth: number; changePercent: number };
-    orders: { total: number; thisMonth: number; changePercent: number };
-    users: { total: number; newThisMonth: number; changePercent: number };
-    averageOrderValue: number;
-  };
-}
-
-export function MetricsCards({ metrics }: MetricsCardsProps) {
-  const cards: MetricCardProps[] = [
-    {
-      label: 'Total Revenue',
-      value: `$${metrics.revenue.total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      change: metrics.revenue.changePercent,
-      subtitle: `$${metrics.revenue.thisMonth.toFixed(2)} this month`,
-    },
-    {
-      label: 'Total Orders',
-      value: metrics.orders.total.toLocaleString(),
-      change: metrics.orders.changePercent,
-      subtitle: `${metrics.orders.thisMonth} this month`,
-    },
-    {
-      label: 'Total Users',
-      value: metrics.users.total.toLocaleString(),
-      change: metrics.users.changePercent,
-      subtitle: `${metrics.users.newThisMonth} new this month`,
-    },
-    {
-      label: 'Avg Order Value',
-      value: `$${metrics.averageOrderValue.toFixed(2)}`,
-      change: 0,
-      subtitle: 'Across all orders',
-    },
-  ];
-
-  return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-      {cards.map((card) => (
-        <Card key={card.label} className="relative overflow-hidden group hover:shadow-md transition-shadow">
-          {/* Subtle top accent bar */}
-          <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-red-500/60 via-red-500/20 to-transparent" />
-          <CardContent className="pt-5 pb-4">
-            <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground/70 mb-1">
-              {card.label}
-            </p>
-            <p className="text-3xl font-bold tracking-tight tabular-nums leading-none mb-2">
-              {card.value}
-            </p>
-            <div className="space-y-0.5">
-              <TrendIndicator change={card.change} />
-              {card.subtitle && (
-                <p className="text-[11px] text-muted-foreground">{card.subtitle}</p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
+    <section aria-label="Record counts" className="space-y-3">
+      <div className="grid gap-4 md:grid-cols-2">
+        {groups.map(({label,path,values,icon:Icon})=>(
+          <Link href={'/dashboard/admin/'+path} key={path} className="min-w-0 rounded-lg" prefetch={false}>
+            <Card className="h-full transition-shadow hover:shadow-md">
+              <CardContent className="space-y-3 pt-5">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <Icon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <h2>{label}</h2>
+                  <ArrowUpRight className="ml-auto h-4 w-4" aria-hidden="true" />
+                </div>
+                <p className="break-words text-2xl font-bold tracking-tight tabular-nums">{number(values.total)}</p>
+                <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                  <div><dt className="text-muted-foreground">Created this month</dt><dd>{number(values.thisMonth)}</dd></div>
+                  <div><dt className="text-muted-foreground">Created last month</dt><dd>{number(values.lastMonth)}</dd></div>
+                </dl>
+              </CardContent>
+            </Card>
+          </Link>
+        ))}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Counts include test records. Months use UTC. Checked <time dateTime={checkedAt}>{new Date(checkedAt).toLocaleString()}</time>.
+      </p>
+      {incomplete && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm">Some record counts are unavailable.</p>
+          <Button variant="outline" size="sm" onClick={onRetry}>Retry counts</Button>
+        </div>
+      )}
+    </section>
+  )
 }

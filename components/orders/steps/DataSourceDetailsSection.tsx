@@ -1,11 +1,12 @@
 'use client'
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useDraftSession } from '../private-draft-session'
 import { ColumnMappingStep } from './ColumnMappingStep'
 import { Button } from '@/components/ui/button'
 import { Upload, File, CheckCircle } from 'lucide-react'
-import { OrderState, ListDataSelection, StepValidation } from '@/types/orders'
-import { useRef, useState } from 'react'
+import { OrderState, ListDataSelection } from '@/types/orders'
+import { useEffect, useRef, useState } from 'react'
 import { ManualEntryForm } from './ManualEntryForm'
 
 // UI-level data-source discriminator carried on listData via the loosely typed
@@ -14,15 +15,39 @@ type ListDataWithSource = ListDataSelection & {
   source?: 'upload' | 'existing' | 'manual'
 }
 
-// ColumnMappingStep requires the full OrderStepProps but only reads orderState;
-// nested usage drives its own mapping via callbacks, so validation is a no-op.
-const emptyValidation: StepValidation = {
-  isValid: false,
-  errors: [],
-  warnings: [],
-  canProceed: false,
-  requiredFields: [],
-  completedFields: [],
+function ExistingLists({ selected, onSelect }: {
+  selected?: string
+  onSelect: (id: string) => void
+}) {
+  const session = useDraftSession()
+  const [lists, setLists] = useState<{ id: string; name: string }[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    setFailed(false)
+    session.request('/api/orders/upload-list', { signal: controller.signal })
+      .then(async res => {
+        if (!res.ok) throw new Error('Unable to load lists')
+        const data = await res.json()
+        if (!controller.signal.aborted && !session.signal.aborted) setLists(data.lists)
+      })
+      .catch(() => { if (!controller.signal.aborted && !session.signal.aborted) setFailed(true) })
+    return () => controller.abort()
+  }, [attempt, session])
+  if (failed) return <p role="alert">Could not load lists. <Button onClick={() => setAttempt(n => n + 1)}>Try again</Button></p>
+  if (!lists) return <p role="status">Loading your lists…</p>
+  if (!lists.length) return <p>No saved mailing lists. Upload a file or add recipients manually.</p>
+  return (
+    <label className="block">
+      Choose a saved mailing list
+      <select className="mt-2 block w-full rounded-md border p-2" value={selected ?? ''}
+        onChange={event => onSelect(event.target.value)}>
+        <option value="">Select a list</option>
+        {lists.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+    </label>
+  )
 }
 
 interface DataSourceDetailsSectionProps {
@@ -31,7 +56,7 @@ interface DataSourceDetailsSectionProps {
   hasListData: boolean
   orderState: OrderState
   onFileUpload?: (file: File) => void
-  onDataComplete?: (listData: any) => void
+  onDataComplete?: (listData: ListDataWithSource) => void
 }
 
 export function DataSourceDetailsSection({
@@ -59,6 +84,7 @@ export function DataSourceDetailsSection({
     const file = event.target.files?.[0]
     if (file) {
       handleFileSelect(file)
+      event.target.value = ''
     }
   }
 
@@ -99,9 +125,10 @@ export function DataSourceDetailsSection({
   }
 
   // Only show the section if a data source has been selected
-  const currentSource =
-    (orderState.dataAndMapping?.listData as ListDataWithSource | undefined)?.source ||
-    (orderState.listData as ListDataWithSource | undefined)?.source
+  const list = (orderState.dataAndMapping?.listData ?? orderState.listData) as ListDataWithSource | undefined
+  const currentSource = list?.selectedListId ? 'existing' : list?.source ?? (
+    list?.dataSource === 'manual_entry' ? 'manual' : list?.dataSource === 'upload' ? 'upload' : undefined
+  )
   const uploadedFile = orderState.dataAndMapping?.listData?.uploadedFile || orderState.listData?.uploadedFile
 
   if (!currentSource) {
@@ -130,7 +157,7 @@ export function DataSourceDetailsSection({
                 // Success state - show uploaded file
                 <div className="border-2 border-dashed border-green-400 bg-green-50 rounded-lg p-8 text-center">
                   <CheckCircle className="h-8 w-8 mx-auto mb-4 text-green-600" />
-                  <p className="mb-2 text-green-700 font-medium">File uploaded successfully!</p>
+                  <p className="mb-2 text-green-700 font-medium">File selected. Confirm the mapping to save it.</p>
                   <p className="text-sm text-green-600 mb-4">{uploadedFile.name}</p>
                   <Button
                     variant="outline"
@@ -144,7 +171,7 @@ export function DataSourceDetailsSection({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".csv,.xlsx,.xls"
+                    accept=".csv,.xlsx"
                     onChange={handleFileInputChange}
                     className="hidden"
                   />
@@ -169,7 +196,7 @@ export function DataSourceDetailsSection({
                 >
                   <Upload className={`h-8 w-8 mx-auto mb-4 ${isDragActive || isHovering ? 'text-yellow-600' : 'text-gray-400'}`} />
                   <p className={`mb-4 ${isDragActive || isHovering ? 'text-yellow-700' : 'text-gray-600'}`}>
-                    {isDragActive ? 'Drop your file here' : 'Drag and drop your CSV or Excel file here'}
+                    {isDragActive ? 'Drop your file here' : 'Drag and drop your CSV or XLSX file here'}
                   </p>
                   <Button
                     variant="outline"
@@ -186,7 +213,7 @@ export function DataSourceDetailsSection({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".csv,.xlsx,.xls"
+                    accept=".csv,.xlsx"
                     onChange={handleFileInputChange}
                     className="hidden"
                   />
@@ -198,7 +225,9 @@ export function DataSourceDetailsSection({
           {currentSource === 'existing' && (
             <div className="space-y-4">
               <h4 className="text-md font-medium">Select Existing List</h4>
-              <p className="text-muted-foreground">Choose from your saved mailing lists.</p>
+              <ExistingLists selected={list?.selectedListId} onSelect={id => onDataComplete?.({
+                source: 'existing', dataSource: 'mlm_select', useMailingData: true, selectedListId: id || undefined,
+              })} />
             </div>
           )}
 
@@ -210,14 +239,8 @@ export function DataSourceDetailsSection({
                   // Stored records are snake_case (the AccuZip/proof/dispatch
                   // contract); the form works in camelCase — translate on the
                   // way IN so previously added recipients display and survive.
-                  (
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    ((orderState.dataAndMapping?.listData as any)?.manualRecords ??
-                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                      (orderState.listData as any)?.manualRecords ??
-                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                      []) as any[]
-                  ).map(r => ({
+                  ((list?.manualRecords ?? []) as (import('@/types/orders').ManualRecord &
+                    Partial<import('./ManualEntryForm').ManualRecord>)[]).map(r => ({
                     id: r.id ?? crypto.randomUUID(),
                     firstName: r.firstName ?? r.first_name ?? '',
                     lastName: r.lastName ?? r.last_name ?? '',
@@ -230,20 +253,15 @@ export function DataSourceDetailsSection({
                 }
                 onRecordsChange={(records) => {
                   // Normalize camelCase → snake_case for AccuZip compatibility.
-                  // Fallback reads guard against mixed shapes: before this fix,
-                  // stored snake_case rows re-normalized through camelCase-only
-                  // reads, wiping earlier recipients on every add.
                   const normalized = records.map(r => ({
-                    /* eslint-disable @typescript-eslint/no-explicit-any */
-                    first_name: (r as any).firstName ?? (r as any).first_name,
-                    last_name: (r as any).lastName ?? (r as any).last_name,
-                    address_line_1: (r as any).addressLine1 ?? (r as any).address_line_1,
-                    address_line_2: (r as any).addressLine2 ?? (r as any).address_line_2,
-                    city: (r as any).city,
-                    state: (r as any).state,
-                    zip_code: (r as any).zipCode ?? (r as any).zip_code,
-                    id: (r as any).id
-                    /* eslint-enable @typescript-eslint/no-explicit-any */
+                    first_name: r.firstName,
+                    last_name: r.lastName,
+                    address_line_1: r.addressLine1,
+                    address_line_2: r.addressLine2,
+                    city: r.city,
+                    state: r.state,
+                    zip_code: r.zipCode,
+                    id: r.id
                   }))
                   onDataComplete?.({
                     source: 'manual',
@@ -259,7 +277,7 @@ export function DataSourceDetailsSection({
         </TabsContent>
 
         <TabsContent value="map-columns" className="space-y-4">
-          <ColumnMappingStep orderState={orderState} onUpdateState={() => {}} onNext={() => {}} onBack={() => {}} onSaveDraft={() => {}} validation={emptyValidation} />
+          <ColumnMappingStep orderState={orderState} />
         </TabsContent>
       </Tabs>
     </div>

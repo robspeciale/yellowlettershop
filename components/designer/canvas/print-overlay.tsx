@@ -25,6 +25,20 @@ export function PrintOverlay({ specRects }: { specRects?: SpecRects }) {
       {box(specRects.bleed, "border border-dashed border-red-500/70")}
       {box(specRects.trim, "border border-gray-400")}
       {box(specRects.safe, "border border-dashed border-emerald-500/70")}
+      {specRects.reservedBack?.map(({ area, x, y, width, height }, index, areas) => (
+        <div
+          key={area + '-' + index}
+          data-mail-area={area}
+          className="absolute border border-dashed border-slate-500 bg-slate-400/15"
+          style={{ left: x, top: y, width, height }}
+        >
+          {areas.findIndex(other => other.area === area) === index && (
+            <span className="absolute inset-x-1 bottom-1 w-fit bg-white px-1 text-[11px] font-semibold text-slate-900">
+              {area === 'delivery address' ? 'Address and barcode' : area === 'postage' ? 'Postage' : 'Return address'}
+            </span>
+          )}
+        </div>
+      ))}
     </div>
   )
 }

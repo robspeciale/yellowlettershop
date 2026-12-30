@@ -1,140 +1,106 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef, useEffect, useId } from 'react'
 import { ChevronDown, ChevronUp, AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow
-} from '@/components/ui/table'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { currentValidation, issuePageSize, type IssueReport, type ValidationSummary } from '@/lib/orders/validation-summary'
+import type { ValidationInput } from '@/lib/orders/wizard-validation'
+import { useOrderWorkflow } from '../OrderProvider'
+import { useDraftSession } from '../private-draft-session'
+import { readIssues } from '../check-validation'
 
-interface UndeliverableRecord {
-  id?: string
-  address_line_1?: string
-  city?: string
-  state?: string
-  zip?: string
-  validation_errors?: string[] | null
+type Props = {
+  receipt: ValidationSummary
+  selection: ValidationInput
+  onFailure: (error: unknown) => void
 }
 
-interface UndeliverablePanelProps {
-  jobId: string | null
-  undeliverableCount: number
-}
-
-export function UndeliverablePanel({ jobId, undeliverableCount }: UndeliverablePanelProps) {
+export function UndeliverablePanel({ receipt, selection, onFailure }: Props) {
+  const session = useDraftSession()
+  const { watchIssues } = useOrderWorkflow()
+  const id = useId()
+  const pending = useRef<AbortController | null>(null)
   const [open, setOpen] = useState(false)
-  const [records, setRecords] = useState<UndeliverableRecord[]>([])
-  const [loading, setLoading] = useState(false)
-  const [fetchError, setFetchError] = useState<string | null>(null)
+  const [report, setReport] = useState<IssueReport>()
+  const { jobId, validatedAt, undeliverableRecords: count } = receipt
 
-  if (undeliverableCount === 0) return null
-
-  const handleToggle = async () => {
-    if (open) {
-      setOpen(false)
-      return
+  useEffect(() => {
+    setOpen(false)
+    setReport(undefined)
+    return () => {
+      pending.current?.abort()
+      pending.current = null
     }
+  }, [jobId, validatedAt, selection, session])
 
-    setOpen(true)
+  if (!count || !currentValidation(receipt) || session.signal.aborted) return null
 
-    if (records.length > 0 || !jobId) return
-
-    setLoading(true)
-    setFetchError(null)
-
+  const load = async (page?: number) => {
+    pending.current?.abort()
+    pending.current = null
+    setReport(undefined)
+    setOpen(page !== undefined)
+    if (!page) return
+    const controller = new AbortController()
+    pending.current = controller
+    watchIssues(controller.signal)
+    const current = () => !session.signal.aborted && !controller.signal.aborted && pending.current === controller
     try {
-      const res = await fetch(`/api/accuzip/results/${jobId}`)
-      if (!res.ok) throw new Error('Failed to load records')
-
-      const data = await res.json() as {
-        records?: UndeliverableRecord[]
-      }
-
-      const allRecords: UndeliverableRecord[] = data.records ?? []
-      const undeliverable = allRecords.filter(r => {
-        const errors = r.validation_errors
-        return Array.isArray(errors) ? errors.length > 0 : false
-      })
-      setRecords(undeliverable)
-    } catch {
-      setFetchError('Could not load undeliverable address details.')
+      const result = await readIssues(session, selection, receipt, controller.signal, page)
+      if (current()) setReport(result)
+    } catch (failure) {
+      if (current()) onFailure(failure)
     } finally {
-      setLoading(false)
+      controller.abort()
+      if (pending.current === controller) pending.current = null
     }
   }
 
+  const page = report?.page ?? 1
+  const start = (page - 1) * issuePageSize
+  const rows = report?.orderId === jobId ? report.records : null
   return (
     <div className="border rounded-md border-destructive/30">
-      <Button
-        variant="ghost"
-        className="w-full flex items-center justify-between p-4 text-destructive hover:text-destructive"
-        onClick={handleToggle}
-      >
-        <div className="flex items-center gap-2">
-          <AlertTriangle className="h-4 w-4" />
-          <span className="text-sm font-medium">
-            {undeliverableCount} undeliverable address{undeliverableCount > 1 ? 'es' : ''}
-          </span>
-        </div>
-        {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+      <Button type="button" variant="ghost" onClick={() => void load(open ? undefined : 1)} aria-expanded={open} aria-controls={id}
+        className="w-full flex items-center justify-between p-4 text-destructive hover:text-destructive">
+        <span className="flex items-center gap-2 text-sm font-medium">
+          <AlertTriangle className="h-4 w-4" aria-hidden />
+          {count} undeliverable address{count > 1 ? 'es' : ''}
+        </span>
+        {open ? <ChevronUp className="h-4 w-4" aria-hidden /> : <ChevronDown className="h-4 w-4" aria-hidden />}
       </Button>
-
-      {open && (
-        <div className="border-t">
-          {loading && (
-            <p className="text-sm text-muted-foreground text-center py-4">
-              Loading details...
-            </p>
-          )}
-
-          {fetchError && (
-            <p className="text-sm text-destructive text-center py-4">{fetchError}</p>
-          )}
-
-          {!loading && !fetchError && !jobId && (
-            <p className="text-sm text-muted-foreground text-center py-4">
-              {undeliverableCount} address{undeliverableCount > 1 ? 'es were' : ' was'} flagged
-              as undeliverable during validation.
-            </p>
-          )}
-
-          {!loading && !fetchError && jobId && records.length === 0 && (
-            <p className="text-sm text-muted-foreground text-center py-4">
-              No detailed records available.
-            </p>
-          )}
-
-          {!loading && !fetchError && records.length > 0 && (
+      <div id={id} hidden={!open}>
+        {open && !rows && <p role="status" className="text-sm text-muted-foreground text-center py-4">Loading details…</p>}
+        {open && rows && (
+          <div className="border-t">
+            <p className="px-4 py-2 text-sm">Review these addresses before mailing. Row numbers follow the selected list.</p>
             <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead>Address</TableHead>
-                  <TableHead>Reason</TableHead>
-                </TableRow>
+                <TableRow><TableHead>Row</TableHead><TableHead>Address</TableHead></TableRow>
               </TableHeader>
               <TableBody>
-                {records.map((r, i) => (
-                  <TableRow key={r.id ?? i}>
+                {rows.map(r => (
+                  <TableRow key={r.id}>
+                    <TableCell>{r.position}</TableCell>
                     <TableCell className="text-sm">
-                      {[r.address_line_1, r.city, r.state, r.zip]
-                        .filter(Boolean)
-                        .join(', ')}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {r.validation_errors?.join(', ') ?? 'Undeliverable'}
+                      {[r.address_line_1, r.address_line_2, r.city, r.state, r.zip].filter(Boolean).join(', ')}
                     </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
-          )}
-        </div>
-      )}
+            {count > issuePageSize && (
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2">
+                <Button variant="outline" type="button" disabled={page === 1} onClick={() => void load(page - 1)}>Previous</Button>
+                <span role="status">{start + 1}–{start + rows.length} of {count}</span>
+                <Button variant="outline" type="button" disabled={start + rows.length >= count}
+                  onClick={() => void load(page + 1)}>Next addresses</Button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

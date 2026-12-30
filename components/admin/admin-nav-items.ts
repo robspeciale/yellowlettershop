@@ -2,6 +2,9 @@ import {
   LayoutDashboard,
   Users,
   ShoppingBag,
+  FileSearch,
+  ClipboardCheck,
+  ReceiptText,
   DollarSign,
   BarChart3,
   Settings,
@@ -18,6 +21,12 @@ export const adminNavItems: AdminNavItem[] = [
   { name: 'Admin Home', href: '/dashboard/admin', icon: LayoutDashboard },
   { name: 'User Management', href: '/dashboard/admin/users', icon: Users },
   { name: 'Order Management', href: '/dashboard/admin/orders', icon: ShoppingBag },
+  ...(process.env.NODE_ENV === 'development'
+    ? [
+        { name: 'Proof Review', href: '/dashboard/admin/proofs', icon: FileSearch },
+        { name: 'PAF Review', href: '/dashboard/admin/paf', icon: ClipboardCheck },
+        { name: 'Reconciliation', href: '/dashboard/admin/reconciliation', icon: ReceiptText },
+      ] : []),
   { name: 'Pricing Management', href: '/dashboard/admin/pricing', icon: DollarSign },
   { name: 'Analytics', href: '/dashboard/admin/analytics', icon: BarChart3 },
   { name: 'System Settings', href: '/dashboard/admin/settings', icon: Settings },

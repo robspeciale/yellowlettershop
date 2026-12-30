@@ -1,107 +1,80 @@
-'use client';
+'use client'
 
-import { useState, useEffect, useCallback } from 'react';
-import { Button } from '@/components/ui/button';
-import { MetricsCards } from '@/components/admin/analytics/metrics-cards';
-import { RevenueChart } from '@/components/admin/analytics/revenue-chart';
-import { TopCustomersTable } from '@/components/admin/analytics/top-customers-table';
-import { StatCardGridSkeleton, ChartSkeleton } from '@/components/admin/admin-skeleton';
-import { createClient } from '@/utils/supabase/client';
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Card,CardContent } from '@/components/ui/card'
+import { MetricsCards } from '@/components/admin/analytics/metrics-cards'
+import { RevenueChart } from '@/components/admin/analytics/revenue-chart'
+import { TopCustomersTable } from '@/components/admin/analytics/top-customers-table'
+import { analyticsResult,type RecordedPayments } from '@/lib/admin/dashboard-contract'
+import { displayCost } from '@/lib/admin/history-contract'
+import { useStaffHistory } from '@/hooks/use-staff-history'
 
-type Days = 7 | 30 | 90;
-
-type Metrics = Parameters<typeof MetricsCards>[0]['metrics'];
-type RevenueDatum = Parameters<typeof RevenueChart>[0]['data'][number];
-type CustomerRow = Parameters<typeof TopCustomersTable>[0]['customers'][number];
+function Payments({payments}:{payments:RecordedPayments}) {
+  const {revenue,averageOrderValue,capturedOrders,topCustomers,timeline}=payments
+  return (
+    <section aria-label="Recorded payments" className="space-y-4">
+      <div>
+        <h2 className="text-xl font-semibold">Recorded payments</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          These order records exclude test payments. Refunds reduce the original capture day in UTC.
+          Confirm settlement separately with Stripe.
+        </p>
+      </div>
+      <Card>
+        <CardContent className="pt-6">
+          <dl className="grid gap-5 text-sm sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              ['Net captures to date',displayCost(revenue.total)],
+              ['This month',displayCost(revenue.thisMonth)],
+              ['Last month',displayCost(revenue.lastMonth)],
+              ['Average per capture',averageOrderValue===null?'No captures':displayCost(averageOrderValue)],
+            ].map(([label,value])=>(
+              <div key={label}>
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="break-words text-xl font-semibold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {!capturedOrders && <p role="status" className="mt-4 text-sm">No non-test captures recorded.</p>}
+        </CardContent>
+      </Card>
+      <RevenueChart data={timeline} />
+      <TopCustomersTable customers={topCustomers} />
+    </section>
+  )
+}
 
 export default function AdminAnalyticsPage() {
-  const [metrics, setMetrics] = useState<Metrics | null>(null);
-  const [topCustomers, setTopCustomers] = useState<CustomerRow[]>([]);
-  const [revenueData, setRevenueData] = useState<RevenueDatum[]>([]);
-  const [days, setDays] = useState<Days>(30);
-  const [isLoading, setIsLoading] = useState(true);
-  const [chartLoading, setChartLoading] = useState(true);
-
-  const supabase = createClient();
-
-  const getAuthHeaders = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    return { Authorization: `Bearer ${session?.access_token}` };
-  };
-
-  const fetchMetrics = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const headers = await getAuthHeaders();
-      const res = await fetch('/api/admin/analytics', { headers });
-      if (res.ok) {
-        const { data } = await res.json();
-        setMetrics(data.metrics);
-        setTopCustomers(data.topCustomers);
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  const fetchRevenue = useCallback(async () => {
-    setChartLoading(true);
-    try {
-      const headers = await getAuthHeaders();
-      const res = await fetch(`/api/admin/analytics/revenue?days=${days}`, { headers });
-      if (res.ok) {
-        const { data } = await res.json();
-        setRevenueData(data);
-      }
-    } finally {
-      setChartLoading(false);
-    }
-  }, [days]);
-
-  useEffect(() => { fetchMetrics(); }, [fetchMetrics]);
-  useEffect(() => { fetchRevenue(); }, [fetchRevenue]);
-
+  const [days,setDays]=useState(30)
+  const view=useStaffHistory('/api/admin/analytics?days='+days,analyticsResult)
+  const data=view.kind==='ready' ? view.data.data : null
+  const payments=data?.payments
   return (
-    <div className="space-y-8 animate-admin-fade-in">
-      {/* Header */}
-      <div>
+    <div className="space-y-6">
+      <header>
         <h1 className="text-3xl font-bold tracking-tight">Analytics</h1>
-        <p className="text-muted-foreground mt-1">Business performance and customer insights.</p>
+        <p className="mt-1 text-muted-foreground">Review activity recorded in Yellow Letter Shop.</p>
+      </header>
+      {data && <MetricsCards metrics={data.metrics} checkedAt={data.checkedAt} onRetry={view.retry} />}
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Chart period">
+        <span className="text-sm text-muted-foreground">Chart period</span>
+        {[7,30,90].map(d=>(
+          <Button key={d} variant={days===d?'default':'outline'} size="sm"
+            aria-pressed={days===d} onClick={()=>setDays(d)}>{d} days</Button>
+        ))}
       </div>
-
-      {/* Metrics */}
-      {isLoading ? (
-        <StatCardGridSkeleton count={4} />
-      ) : metrics ? (
-        <MetricsCards metrics={metrics} />
-      ) : null}
-
-      {/* Revenue Chart with Period Selector */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          {([7, 30, 90] as Days[]).map((d) => (
-            <Button
-              key={d}
-              variant={days === d ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setDays(d)}
-              className={days === d ? 'bg-red-600 hover:bg-red-700 text-white' : ''}
-            >
-              {d === 7 ? '7 Days' : d === 30 ? '30 Days' : '90 Days'}
-            </Button>
-          ))}
-        </div>
-        <RevenueChart
-          data={revenueData}
-          isLoading={chartLoading}
-        />
-      </div>
-
-      {/* Top Customers */}
-      <TopCustomersTable
-        customers={topCustomers}
-        isLoading={isLoading}
-      />
+      {view.kind==='loading' ? <p role="status">Checking activity…</p> :
+        payments?.state==='recorded' && payments.timeline.length===days ? (
+          <Payments payments={payments} />
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            <p role="alert" className="text-sm">{view.kind==='denied' ? 'Staff access required.' :
+              payments?.state==='review' ? 'Payment totals need review. Check the original orders and refund receipts.' :
+                'Activity unavailable. Check your access and try again.'}</p>
+            <Button variant="outline" size="sm" onClick={view.retry}>Retry activity</Button>
+          </div>
+        )}
     </div>
-  );
+  )
 }

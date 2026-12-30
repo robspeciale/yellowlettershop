@@ -2,15 +2,43 @@ import { describe, it } from 'mocha'
 import { strict as assert } from 'assert'
 import { runPreflight } from '../../components/designer/preflight/preflight-rules'
 import { specRectsPx } from '../../components/designer/mail-spec'
-import type { DesignElement } from '../../types/designer'
+import type { DesignElement, TextDesignElement } from '../../types/designer'
 
-const spec = specRectsPx('postcard_4x6', 'portrait') // trim 400x600, safe inset 12.5
+const spec = specRectsPx('postcard_4x6', 'portrait')
 
 function el(p: Partial<DesignElement> & { id: string; type: DesignElement['type'] }): DesignElement {
   return { name: p.id, x: 100, y: 100, width: 80, height: 40, zIndex: 1, ...p } as DesignElement
 }
 
 describe('runPreflight', () => {
+  it('flags a short postcard text box before its descenders cross the margin or address area', () => {
+    const specRects = specRectsPx('postcard_4x6', 'landscape')
+    for (const activePage of ['front','back'] as const) {
+      const line: TextDesignElement = { id:'headline', name:'Headline', type:'text', zIndex:1,
+        x:300, y:activePage === 'back' ? 25 : 217, width:160, height:158,
+        content:'g', fontSize:150, fontWeight:'normal', lineHeight:1 }
+      const issues = runPreflight([line], { specRects, activePage })
+      assert.deepEqual(issues.map(i => [i.rule, i.severity]), [['postcard-text-height','error']])
+      assert.deepEqual(runPreflight([{ ...line, fontSize:120 }], { specRects, activePage }), [])
+      assert.deepEqual(runPreflight([line], { specRects: specRectsPx('postcard_6x9','landscape'), activePage }), [])
+    }
+  })
+
+  it('reserves sender, postage and both delivery areas only on the 4 x 6 landscape back', () => {
+    const specRects = specRectsPx('postcard_4x6', 'landscape')
+    const artwork = [[40,40], [515,40], [550,340], [110,190]].map(([x,y],i) =>
+      el({ id: String(i), type: 'graphic', x, y, width: 20, height: 20 }))
+    const issues = runPreflight(artwork, { specRects, activePage: 'back' })
+    assert.deepEqual(issues.map(issue => issue.elementId), ['0', '1', '2', '3'])
+    assert.ok(issues.every(issue => issue.rule === 'mailing-area' && issue.severity === 'error'))
+    assert.match(issues[1].message, /postage/)
+    assert.deepEqual(runPreflight(artwork, { specRects, activePage: 'front' }), [])
+    assert.deepEqual(runPreflight(artwork, { specRects: specRectsPx('postcard_6x9', 'landscape'), activePage: 'back' }), [])
+    assert.deepEqual(runPreflight([artwork[0]], { specRects: spec, activePage: 'back' }), [])
+    assert.deepEqual(runPreflight([{ ...artwork[1], hidden: true }, { ...artwork[1], x: 475 }],
+      { specRects, activePage: 'back' }), [])
+  })
+
   it('flags placeholder image, empty text, and tiny font', () => {
     const issues = runPreflight(
       [

@@ -42,7 +42,7 @@ const STATUS_MAP: Record<string, DispatchTransition> = {
 export function mapRedstoneStatus(raw: unknown): DispatchTransition | null {
   if (typeof raw !== 'string') return null
   const key = raw.trim().toLowerCase().replace(/\s+/g, ' ')
-  return STATUS_MAP[key] ?? null
+  return Object.hasOwn(STATUS_MAP, key) ? STATUS_MAP[key] : null
 }
 
 export interface RedstoneCallbackFields {
@@ -60,7 +60,7 @@ function firstString(body: Record<string, unknown>, keys: string[]): string | nu
   for (const k of keys) {
     const v = body[k]
     if (typeof v === 'string' && v.trim()) return v.trim()
-    if (typeof v === 'number') return String(v)
+    if (typeof v === 'number' && Number.isSafeInteger(v)) return String(v)
   }
   return null
 }
@@ -104,24 +104,21 @@ export function extractCallbackFields(body: unknown): RedstoneCallbackFields {
     'external_id',
   ])
   const rawStatus = firstString(flat, ['status', 'job_status', 'jobStatus', 'state'])
-  const trackingNumber = firstString(flat, [
+  const tracking = firstString(flat, [
     'tracking',
     'tracking_number',
     'trackingNumber',
     'tracking_no',
   ])
-  const trackingCarrier =
-    firstString(flat, ['carrier', 'tracking_carrier', 'trackingCarrier']) ??
-    (trackingNumber ? 'USPS' : null)
+  const trackingNumber = tracking && !/[/:\\]|^www\./i.test(tracking) ? tracking : null
+  const trackingCarrier = firstString(flat, ['carrier', 'tracking_carrier', 'trackingCarrier'])
 
   const status = mapRedstoneStatus(rawStatus)
 
-  // Same order + same status is the same event. Redstone defines no event id,
-  // so this is the strongest key available; it makes a retry idempotent while
-  // still allowing a genuine later transition through.
+  // This groups matching fields only. It cannot establish the latest supplier event.
   const dedupeKey =
     externalOrderId && rawStatus
-      ? `${externalOrderId}:${rawStatus.trim().toLowerCase()}`
+      ? JSON.stringify([externalOrderId, rawStatus.trim().toLowerCase(), trackingNumber, trackingCarrier])
       : null
 
   return {

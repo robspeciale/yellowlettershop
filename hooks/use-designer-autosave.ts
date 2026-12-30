@@ -11,6 +11,7 @@ export type SaveStatus =
   | "saved"
   | "local-only"
   | "error"
+  | "unconfirmed"
   | "recovered"
 
 /** Pure status → human label (unit-tested). */
@@ -25,9 +26,11 @@ export function saveStatusLabel(status: SaveStatus, at?: string): string {
     case "saved":
       return at ? `Saved ${at}` : "Saved"
     case "local-only":
-      return "Saved locally; sign in to sync"
+      return "Saved in this browser. Sign in to sync."
     case "error":
-      return "Saved locally; server save failed"
+      return "Saved in this browser. Online save unconfirmed."
+    case "unconfirmed":
+      return "Save unconfirmed"
     case "recovered":
       return at ? `Recovered ${at}` : "Recovered"
     default:
@@ -43,7 +46,7 @@ export interface DesignerAutosave {
   setSaving: () => void
   setSaved: (at: string) => void
   setLocalOnly: () => void
-  setError: () => void
+  setError: (local: boolean) => void
   setRecovered: (at: string) => void
 }
 
@@ -58,6 +61,7 @@ export function useDesignerAutosave(options: {
   onSave: () => void | Promise<void>
 }): DesignerAutosave {
   const [status, setStatus] = useState<SaveStatus>("idle")
+  const [revision, setRevision] = useState(0)
   const [at, setAt] = useState<string | undefined>(undefined)
 
   const onSaveRef = useRef(options.onSave)
@@ -71,7 +75,7 @@ export function useDesignerAutosave(options: {
       void onSaveRef.current()
     }, 3000)
     return () => window.clearTimeout(timeout)
-  }, [options.enabled, status])
+  }, [options.enabled, status, revision])
 
   return {
     status,
@@ -80,14 +84,17 @@ export function useDesignerAutosave(options: {
       setAt(undefined)
       setStatus("idle")
     },
-    setDirty: () => setStatus("dirty"),
+    setDirty: () => {
+      setRevision(r => r + 1)
+      setStatus("dirty")
+    },
     setSaving: () => setStatus("saving"),
     setSaved: (ts: string) => {
       setAt(ts)
       setStatus("saved")
     },
     setLocalOnly: () => setStatus("local-only"),
-    setError: () => setStatus("error"),
+    setError: local => setStatus(local ? "error" : "unconfirmed"),
     setRecovered: (ts: string) => {
       setAt(ts)
       setStatus("recovered")

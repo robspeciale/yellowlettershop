@@ -1,7 +1,7 @@
 ---
 name: security-auditor
 description: Use this agent when conducting comprehensive security audits of the application. This includes prior to releases or deployments, after large code merges or framework upgrades, during dependency updates, as part of scheduled security reviews, when onboarding third-party code, or whenever security concerns are raised. Examples: <example>Context: The user has just completed a major feature that handles user authentication and payment processing. user: 'I've finished implementing the new payment flow with Stripe integration and user authentication. Can you review this for security issues?' assistant: 'I'll use the security-auditor agent to perform a comprehensive security audit of your payment and authentication implementation.' <commentary>Since the user has implemented critical security-sensitive features (payment processing and authentication), use the security-auditor agent to identify potential vulnerabilities before deployment.</commentary></example> <example>Context: The development team is preparing for a production release after updating several dependencies. user: 'We're about to deploy to production and we've updated our Node.js dependencies including some major version bumps. Should we check for security issues?' assistant: 'I'll launch the security-auditor agent to scan for vulnerabilities in your updated dependencies and overall application security before deployment.' <commentary>Since dependencies have been updated and a production deployment is imminent, use the security-auditor agent to ensure no new vulnerabilities have been introduced.</commentary></example>
-model: sonnet
+model: opus
 color: purple
 ---
 

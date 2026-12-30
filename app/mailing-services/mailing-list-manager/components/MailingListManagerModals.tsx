@@ -1,6 +1,7 @@
 'use client';
 
-import type React from 'react';
+import type { UICampaign } from '@/lib/mailing-lists-utils/types';
+import type { MailingListSummary } from '@/components/mailing-list-manager/add-record-modal/types';
 import { AddListModal } from '@/components/mailing-list-manager/add-list-modal';
 import { AddRecordModal } from '@/components/mailing-list-manager/add-record-modal';
 import { EditListModal } from '@/components/mailing-list-manager/edit-list-modal';
@@ -20,7 +21,6 @@ interface MailingListManagerModalsProps {
   setEditListId: (id: string | null) => void;
   deleteId: string | null;
   setDeleteId: (id: string | null) => void;
-  deleteType: 'list' | 'record';
   csvImportOpen: boolean;
   setCsvImportOpen: (open: boolean) => void;
   deduplicationOpen: boolean;
@@ -31,28 +31,15 @@ interface MailingListManagerModalsProps {
   setCampaignModalOpen: (open: boolean) => void;
   
   // Data
-  selectedList: any;
+  selectedList: { id: string; name: string; record_count?: number } | null;
   campaignModalTitle: string;
-  selectedCampaigns: any[];
+  selectedCampaigns: UICampaign[];
   viewMode: 'lists' | 'records';
-  lists: any[];
+  lists: MailingListSummary[];
   
   // Handlers
   mutateLists: () => Promise<void>;
   refreshCurrentListRecords: () => Promise<void>;
-  deleteMailingList: (id: string) => Promise<void>;
-  deleteMailingListRecord: (id: string) => Promise<void>;
-  getMailingListRecords: (listId: string, params: any) => Promise<any>;
-  
-  // Additional props for delete modal
-  currentPage: number;
-  itemsPerPage: number;
-  searchQuery: string;
-  statusFilter: string;
-  tagFilters: string[];
-  setRecords: (records: any[]) => void;
-  setTotalRecords: (count: number) => void;
-  isMountedRef: React.MutableRefObject<boolean>;
 }
 
 export function MailingListManagerModals({
@@ -64,7 +51,6 @@ export function MailingListManagerModals({
   setEditListId,
   deleteId,
   setDeleteId,
-  deleteType,
   csvImportOpen,
   setCsvImportOpen,
   deduplicationOpen,
@@ -80,24 +66,13 @@ export function MailingListManagerModals({
   lists,
   mutateLists,
   refreshCurrentListRecords,
-  deleteMailingList,
-  deleteMailingListRecord,
-  getMailingListRecords,
-  currentPage,
-  itemsPerPage,
-  searchQuery,
-  statusFilter,
-  tagFilters,
-  setRecords,
-  setTotalRecords,
-  isMountedRef,
 }: MailingListManagerModalsProps) {
   // Compute CampaignUsageModal subject context
   const campaignSubjectName = (campaignModalTitle || '').replace(/^Campaign Usage:\s*/, '');
   const subjectList = (lists || []).find((l) => l.name === campaignSubjectName);
   const isListSubject = viewMode === 'lists' || !!subjectList;
   const computedRecordCount = isListSubject
-    ? (subjectList?.record_count ?? selectedList?.record_count ?? 0)
+    ? (subjectList?.recordCount ?? selectedList?.record_count ?? 0)
     : 0;
 
   return (
@@ -142,48 +117,13 @@ export function MailingListManagerModals({
       <DeleteConfirmModal
         open={deleteId !== null}
         onOpenChange={(open) => !open && setDeleteId(null)}
-        onConfirm={async () => {
-          if (deleteId) {
-            try {
-              if (deleteType === 'list') {
-                await deleteMailingList(deleteId);
-                await mutateLists();
-              } else {
-                await deleteMailingListRecord(deleteId);
-                if (selectedList?.id) {
-                  const result = await getMailingListRecords(selectedList.id, {
-                    limit: itemsPerPage,
-                    offset: (currentPage - 1) * itemsPerPage,
-                    search: searchQuery,
-                    status: statusFilter !== 'all' ? statusFilter : undefined,
-                    tags: tagFilters.length > 0 ? tagFilters : undefined,
-                  });
-                  if (isMountedRef.current) {
-                    setRecords(result.data || []);
-                    setTotalRecords(result.count || 0);
-                  }
-                }
-              }
-              setDeleteId(null);
-            } catch (error) {
-              console.error(`Failed to delete ${deleteType}:`, error);
-              setDeleteId(null);
-            }
-          }
-        }}
-        title={deleteType === 'list' ? 'Delete Mailing List' : 'Delete Record'}
-        description={
-          deleteType === 'list'
-            ? 'Are you sure you want to delete this mailing list? This action cannot be undone.'
-            : 'Are you sure you want to delete this record? This action cannot be undone.'
-        }
       />
 
       <CSVImportModal
         isOpen={csvImportOpen}
         onClose={() => setCsvImportOpen(false)}
-        listId={selectedList?.id ?? null}
-        listName={selectedList?.name ?? null}
+        listId={selectedList?.id ?? ''}
+        listName={selectedList?.name ?? ''}
         onImportComplete={async () => {
           await mutateLists();
           if (viewMode === 'records') {
@@ -198,12 +138,6 @@ export function MailingListManagerModals({
         listId={selectedList?.id ?? ''}
         listName={selectedList?.name ?? ''}
         recordCount={selectedList?.record_count ?? 0}
-        onDeduplicationComplete={async () => {
-          await mutateLists();
-          if (viewMode === 'records') {
-            await refreshCurrentListRecords();
-          }
-        }}
       />
 
       <VersionHistoryModal
@@ -211,10 +145,6 @@ export function MailingListManagerModals({
         onClose={() => setVersionHistoryOpen(false)}
         listId={selectedList?.id ?? ''}
         listName={selectedList?.name ?? ''}
-        currentVersion={selectedList?.version ?? 1}
-        onVersionRestore={async () => {
-          await mutateLists();
-        }}
       />
 
       <CampaignUsageModal

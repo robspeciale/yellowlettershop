@@ -1,93 +1,60 @@
-'use client';
+'use client'
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Columns, Trash } from 'lucide-react';
-import { CollapsibleSection } from './CollapsibleSection';
-import type { ColumnFiltersSectionProps, ColumnFilter } from './types';
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Columns, Plus, Trash } from 'lucide-react'
+import { CollapsibleSection, selectClass } from './CollapsibleSection'
+import type { ColumnFiltersSectionProps } from './types'
 
-export const ColumnFiltersSection = ({
-  columnFilters,
-  onAddFilter,
-  onRemoveFilter,
-  onFilterChange,
-  isExpanded,
-  onToggle,
-}: ColumnFiltersSectionProps) => {
+export function ColumnFiltersSection({
+  columnFilters, onChange, isExpanded, onToggle,
+}: ColumnFiltersSectionProps) {
+  function add() {
+    // Criteria outlive this panel. Reopening it must not reuse an existing row ID.
+    const ids = new Set(columnFilters.map(row => row.id))
+    let id = 1
+    while (ids.has(id)) id++
+    onChange([...columnFilters, { id, column: 'name', operator: 'contains', value: '' }])
+  }
+
+  function update(id: number, field: 'operator' | 'value', value: string) {
+    onChange(columnFilters.map(row => row.id === id ? { ...row, [field]: value } : row))
+  }
+
   return (
-    <CollapsibleSection
-      title='Column Filters'
-      icon={Columns}
-      isOpen={isExpanded}
-      onToggle={onToggle}
-      badge={columnFilters.length}
-    >
-      <div className='space-y-2'>
-        {columnFilters.map((filter) => (
-          <div key={filter.id} className='flex items-center gap-2'>
-            <Select
-              onValueChange={(value) =>
-                onFilterChange(filter.id, 'column', value)
-              }
-              value={filter.column}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder='Select column' />
-              </SelectTrigger>
-              <SelectContent>
-                {/* Populate with actual columns */}
-                <SelectItem value='first_name'>First Name</SelectItem>
-                <SelectItem value='last_name'>Last Name</SelectItem>
-                <SelectItem value='address'>Address</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              onValueChange={(value) =>
-                onFilterChange(filter.id, 'operator', value)
-              }
-              value={filter.operator}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder='Operator' />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value='contains'>Contains</SelectItem>
-                <SelectItem value='equals'>Equals</SelectItem>
-                <SelectItem value='not_equals'>Not Equals</SelectItem>
-              </SelectContent>
-            </Select>
-            <Input
-              value={filter.value}
-              onChange={(e) =>
-                onFilterChange(filter.id, 'value', e.target.value)
-              }
-              placeholder='Value'
-            />
-            <Button
-              variant='ghost'
-              size='icon'
-              onClick={() => onRemoveFilter(filter.id)}
-            >
-              <Trash className='h-4 w-4' />
-            </Button>
-          </div>
-        ))}
-      </div>
-      <Button
-        onClick={onAddFilter}
-        variant='outline'
-        size='sm'
-        className='mt-2'
-      >
-        + Add Filter
+    <CollapsibleSection title="List names" icon={Columns} isOpen={isExpanded}
+      onToggle={onToggle} badge={columnFilters.length}>
+      {columnFilters.map((row, index) => (
+        <div key={row.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[11rem_minmax(0,1fr)_auto]">
+          {row.column === 'name' ? (
+            <>
+              <label className="col-span-2 grid min-w-0 gap-1 text-sm font-medium sm:col-span-1">
+                Name operator {index + 1}
+                <select className={selectClass} value={row.operator}
+                  onChange={event => update(row.id, 'operator', event.target.value)}>
+                  <option value="contains">Contains</option>
+                  <option value="equals">Equals</option>
+                  <option value="not_equals">Does not equal</option>
+                </select>
+              </label>
+              <label className="grid min-w-0 gap-1 text-sm font-medium">
+                List name {index + 1}
+                <Input value={row.value} required aria-invalid={!row.value.trim()}
+                  onChange={event => update(row.id, 'value', event.target.value)} />
+              </label>
+            </>
+          ) : (
+            <p className="text-sm sm:col-span-2">Remove this unsupported condition to filter by list name.</p>
+          )}
+          <Button type="button" variant="ghost" size="icon" aria-label={'Remove name filter ' + (index + 1)}
+            onClick={() => onChange(columnFilters.filter(other => other.id !== row.id))}>
+            <Trash aria-hidden className="h-4 w-4" />
+          </Button>
+        </div>
+      ))}
+      <Button type="button" onClick={add} variant="outline" size="sm">
+        <Plus aria-hidden className="h-4 w-4" /> Add name filter
       </Button>
     </CollapsibleSection>
-  );
-};
+  )
+}

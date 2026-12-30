@@ -9,28 +9,19 @@ import { Send } from 'lucide-react';
 interface Note {
   id: string;
   content: string;
-  author_id: string;
   created_at: string;
 }
 
 interface UserNotesTabProps {
   notes: Note[];
-  onAddNote: (content: string) => Promise<void>;
+  disabled: boolean;
+  onAddNote: (content: string) => void;
 }
 
-export function UserNotesTab({ notes, onAddNote }: UserNotesTabProps) {
+export function UserNotesTab({ notes, disabled, onAddNote }: UserNotesTabProps) {
   const [newNote, setNewNote] = useState('');
-  const [isSending, setIsSending] = useState(false);
-
-  const handleSubmit = async () => {
-    if (!newNote.trim()) return;
-    setIsSending(true);
-    try {
-      await onAddNote(newNote.trim());
-      setNewNote('');
-    } finally {
-      setIsSending(false);
-    }
+  const handleSubmit = () => {
+    if (!disabled && newNote.trim()) onAddNote(newNote.trim());
   };
 
   return (
@@ -38,15 +29,19 @@ export function UserNotesTab({ notes, onAddNote }: UserNotesTabProps) {
       {/* Add Note Form */}
       <div className="flex gap-2">
         <Textarea
+          aria-label="Internal note"
+          disabled={disabled}
+          maxLength={5000}
           value={newNote}
           onChange={(e) => setNewNote(e.target.value)}
           placeholder="Add an internal note about this user..."
           rows={2}
-          className="flex-1"
+          className="min-w-0 flex-1"
         />
         <Button
           onClick={handleSubmit}
-          disabled={isSending || !newNote.trim()}
+          aria-label="Add note"
+          disabled={disabled || !newNote.trim()}
           size="icon"
           className="self-end"
         >
@@ -55,6 +50,7 @@ export function UserNotesTab({ notes, onAddNote }: UserNotesTabProps) {
       </div>
 
       {/* Notes List */}
+      <p className="text-sm text-muted-foreground">Up to 50 recent notes.</p>
       {notes.length === 0 ? (
         <p className="text-sm text-muted-foreground text-center py-4">No notes yet.</p>
       ) : (
@@ -62,7 +58,7 @@ export function UserNotesTab({ notes, onAddNote }: UserNotesTabProps) {
           {notes.map((note) => (
             <Card key={note.id}>
               <CardContent className="p-3">
-                <p className="text-sm whitespace-pre-wrap">{note.content}</p>
+                <p className="break-words text-sm whitespace-pre-wrap">{note.content}</p>
                 <p className="text-xs text-muted-foreground mt-2">
                   {new Date(note.created_at).toLocaleString()}
                 </p>

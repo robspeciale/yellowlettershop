@@ -1,4 +1,5 @@
 import 'server-only'
+import { proofPreparationVerified } from './proof-preparation'
 import {
   buildOrderPayload,
   buildRawResponse,
@@ -20,7 +21,6 @@ import {
 
 const DEFAULT_BASE_URL = 'https://redstonemail.com/apis'
 const REQUEST_TIMEOUT_MS = 30_000
-const MAX_ATTEMPTS = 3
 
 export interface RedstoneConfig {
   apiKey: string
@@ -66,13 +66,12 @@ export interface RedstoneSubmission {
 }
 
 /**
- * Submit one order to Redstone. Retries only outcomes classified retryable
- * (throttling, maintenance, network) — a rejected payload is never re-sent,
- * because the deployed API cannot yet tell us what was wrong with it.
+ * Submit once. A timeout requires supplier reconciliation before another handoff.
  */
 export async function submitRedstoneOrder(
   input: RedstoneOrderInput
 ): Promise<RedstoneSubmission> {
+  if (!proofPreparationVerified()) throw new Error('Redstone submission is disabled')
   const config = getRedstoneConfig()
   if (!config) {
     throw new Error('REDSTONE_API_KEY is not configured')
@@ -82,46 +81,30 @@ export async function submitRedstoneOrder(
   const payload = buildOrderPayload({ ...input, apiTest: config.testMode })
   const url = `${config.baseUrl}/createOrder?API=${encodeURIComponent(config.apiKey)}`
 
-  let outcome: RedstoneOutcome = { kind: 'retryable', message: 'not attempted' }
-  let attempts = 0
+  let outcome: RedstoneOutcome
   let lastResponse: RedstoneRawResponse | null = null
 
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    attempts = attempt
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      })
-      const body = await response.text()
-      // Capture BEFORE classifying. Classification is lossy by design; the
-      // verbatim body is what a vendor asks for when their own logs are empty.
-      lastResponse = buildRawResponse({
-        status: response.status,
-        headers: Object.fromEntries(response.headers.entries()),
-        body,
-        apiKey: config.apiKey,
-        at: new Date().toISOString(),
-      })
-      outcome = classifyRedstoneResponse(response.status, body)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'request failed'
-      outcome = { kind: 'retryable', message: redactKey(message, config.apiKey) }
-    }
-
-    if (outcome.kind !== 'retryable') break
-
-    if (attempt < MAX_ATTEMPTS) {
-      await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** (attempt - 1)))
-    }
+  try {
+    const response = await fetch(url, {
+      method: 'POST', redirect: 'error',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+    const body = await response.text()
+    lastResponse = buildRawResponse({
+      status: response.status, headers: Object.fromEntries(response.headers.entries()),
+      body, apiKey: config.apiKey, at: new Date().toISOString(),
+    })
+    outcome = classifyRedstoneResponse(response.status, body, { orderId: input.orderId, apiTest: config.testMode })
+  } catch {
+    throw new Error('Redstone receipt is unknown. Reconcile the original submission before continuing.')
   }
 
   return {
     outcome: { ...outcome, message: redactKey(outcome.message, config.apiKey) },
     payload,
-    attempts,
+    attempts: 1,
     response: lastResponse,
   }
 }

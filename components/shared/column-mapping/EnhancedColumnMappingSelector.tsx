@@ -4,13 +4,7 @@ import React, { useState, useCallback } from 'react'
 import { DragDropColumnMapping } from './DragDropColumnMapping'
 import { ColumnMappingSelector } from './ColumnMappingSelector'
 import { StreamlinedColumnMapping } from './StreamlinedColumnMapping'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Switch } from '@/components/ui/switch'
-import { Label } from '@/components/ui/label'
-import { GripHorizontal, List, Save, Download } from 'lucide-react'
 import {
   ColumnMappingData,
   MappingValidation,
@@ -169,13 +163,11 @@ export function EnhancedColumnMappingSelector({
     setHistory(newHistory)
     setHistoryIndex(newHistory.length - 1)
 
-    // Apply all changes
-    Object.entries(newMappings).forEach(([field, column]) => {
-      if (mappingData.mappedFields[field] !== column) {
-        onMappingChange(field, column)
-      }
-    })
-  }, [mappingData, columnStats, history, historyIndex, onMappingChange])
+    if (onBulkMappingChange) onBulkMappingChange(newMappings)
+    else for (const [field, column] of Object.entries(newMappings)) {
+      if (mappingData.mappedFields[field] !== column) onMappingChange(field, column)
+    }
+  }, [mappingData, columnStats, history, historyIndex, onMappingChange, onBulkMappingChange])
 
   // Clear all mappings with history tracking
   const handleClearAllMappings = useCallback(() => {
@@ -227,28 +219,6 @@ export function EnhancedColumnMappingSelector({
     onSaveTemplate(template)
   }, [mappingData, onSaveTemplate])
 
-  // Export mappings
-  const handleExportMappings = useCallback(() => {
-    const exportData = {
-      mappings: mappingData.mappedFields,
-      sourceColumns: mappingData.sourceColumns,
-      timestamp: new Date().toISOString(),
-      statistics: columnStats
-    }
-
-    const blob = new Blob([JSON.stringify(exportData, null, 2)], {
-      type: 'application/json'
-    })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `column-mappings-${Date.now()}.json`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-  }, [mappingData, columnStats])
-
   const canUndo = historyIndex >= 0
   const canRedo = historyIndex < history.length - 1
 
@@ -296,12 +266,13 @@ export function EnhancedColumnMappingSelector({
           onRedo={handleRedo}
           canUndo={canUndo}
           canRedo={canRedo}
-          onSaveTemplate={showTemplates ? handleSaveTemplate : undefined}
+          onSaveTemplate={showTemplates && onSaveTemplate ? handleSaveTemplate : undefined}
           columnStats={columnStats}
           showStats={showStats}
         />
       ) : useDragDrop ? (
         <DragDropColumnMapping
+          onAutoMap={handleSmartAutoMap}
           mappingData={mappingData}
           onMappingChange={handleMappingChangeWithHistory}
           onClearAllMappings={handleClearAllMappings}
@@ -310,11 +281,12 @@ export function EnhancedColumnMappingSelector({
           onRedo={handleRedo}
           canUndo={canUndo}
           canRedo={canRedo}
-          onSaveTemplate={showTemplates ? handleSaveTemplate : undefined}
+          onSaveTemplate={showTemplates && onSaveTemplate ? handleSaveTemplate : undefined}
           columnStats={columnStats}
         />
       ) : (
         <ColumnMappingSelector
+          onAutoMap={handleSmartAutoMap}
           mappingData={mappingData}
           onMappingChange={handleMappingChangeWithHistory}
           onClearAllMappings={handleClearAllMappings}

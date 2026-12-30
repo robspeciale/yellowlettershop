@@ -13,20 +13,12 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { DollarSign } from 'lucide-react';
+import { displayCost, displayDate } from '@/lib/admin/history-contract';
+import { cents, creditMoney, type CreditHistory } from '@/lib/admin/credit-contract';
 
-interface CreditEntry {
-  id: string;
-  amount: number;
-  type: string;
-  description: string;
-  balance_after: number;
-  created_at: string;
-}
-
-interface UserCreditsTabProps {
-  balance: number;
-  history: CreditEntry[];
-  onAddCredit: (amount: number, type: string, description: string) => Promise<void>;
+interface UserCreditsTabProps extends CreditHistory {
+  disabled: boolean;
+  onAddCredit: (amount: number, type: string, description: string) => void;
 }
 
 const typeBadge: Record<string, { label: string; className: string }> = {
@@ -37,30 +29,37 @@ const typeBadge: Record<string, { label: string; className: string }> = {
   adjustment: { label: 'Adjustment', className: 'bg-yellow-500/10 text-yellow-600' },
 };
 
-export function UserCreditsTab({ balance, history, onAddCredit }: UserCreditsTabProps) {
+export function UserCreditsTab({ balance, history, total, hold, disabled: blocked, onAddCredit }: UserCreditsTabProps) {
+  const disabled = blocked || !!hold;
   const [amount, setAmount] = useState('');
   const [type, setType] = useState('credit');
   const [description, setDescription] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
-
-  const handleAdd = async () => {
-    if (!amount || !description.trim()) return;
-    setIsSaving(true);
-    try {
-      await onAddCredit(parseFloat(amount), type, description.trim());
-      setAmount('');
-      setDescription('');
-    } finally {
-      setIsSaving(false);
-    }
+  // The existing service adds the signed amount exactly as entered.
+  const value = Number(amount);
+  const invalidAmount = !!amount && (!creditMoney.safeParse(value).success || value === 0 ||
+    !creditMoney.safeParse((cents(balance) + cents(value)) / 100).success);
+  const invalidSign = type === 'debit' ? value > 0 : type === 'credit' && value < 0;
+  const canAdd = !disabled && !!amount && !!description.trim() && !invalidAmount && !invalidSign;
+  const handleAdd = () => {
+    if (canAdd) onAddCredit(value, type, description.trim());
   };
 
   return (
     <div className="space-y-6">
-      {/* Balance Card */}
+      {hold === 'receipt' && (
+        <p role="alert" className="text-sm">
+          Credit changes are paused. An entry could not be matched to its staff activity record.
+          Check the history and activity log before making another change.
+        </p>
+      )}
+      {hold === 'limit' && (
+        <p role="alert" className="text-sm">
+          This account has reached the review limit. Verify the full history before adding an entry.
+        </p>
+      )}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-2">
-          <CardTitle className="text-sm font-medium">Account Balance</CardTitle>
+          <CardTitle className="text-sm font-medium">Recorded credit balance</CardTitle>
           <DollarSign className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
@@ -78,13 +77,20 @@ export function UserCreditsTab({ balance, history, onAddCredit }: UserCreditsTab
         <CardContent className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1">
-              <Label className="text-xs">Amount ($)</Label>
-              <Input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
+              <Label htmlFor="entry-amount" className="text-xs">Amount ($)</Label>
+              <Input id="entry-amount" type="number" step="0.01" value={amount} disabled={disabled}
+                aria-describedby="amount-help" aria-invalid={invalidSign || invalidAmount}
+                onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
+              <p id="amount-help" className="text-xs text-muted-foreground">
+                {invalidAmount ? 'Enter a nonzero dollar amount with up to two decimal places.'
+                  : type === 'debit' ? 'Use a negative amount for a debit.'
+                  : type === 'credit' ? 'Use a positive amount for a credit.' : 'The signed amount changes the balance.'}
+              </p>
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Type</Label>
-              <Select value={type} onValueChange={setType}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+              <Label htmlFor="entry-type" className="text-xs">Type</Label>
+              <Select value={type} onValueChange={setType} disabled={disabled}>
+                <SelectTrigger id="entry-type"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="credit">Credit (+)</SelectItem>
                   <SelectItem value="debit">Debit (-)</SelectItem>
@@ -95,17 +101,19 @@ export function UserCreditsTab({ balance, history, onAddCredit }: UserCreditsTab
               </Select>
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Description</Label>
-              <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Reason..." />
+              <Label htmlFor="entry-description" className="text-xs">Description</Label>
+              <Input id="entry-description" maxLength={500} value={description} disabled={disabled}
+                onChange={(e) => setDescription(e.target.value)} placeholder="Reason..." />
             </div>
           </div>
-          <Button onClick={handleAdd} disabled={isSaving || !amount || !description.trim()} size="sm">
-            {isSaving ? 'Adding...' : 'Add Entry'}
+          <Button onClick={handleAdd} disabled={!canAdd} size="sm">
+            Add Entry
           </Button>
         </CardContent>
       </Card>
 
       {/* History Table */}
+      <p className="text-sm text-muted-foreground">Showing {history.length} of {total} credit entries, newest first.</p>
       <Table>
         <TableHeader>
           <TableRow>
@@ -113,7 +121,7 @@ export function UserCreditsTab({ balance, history, onAddCredit }: UserCreditsTab
             <TableHead>Type</TableHead>
             <TableHead>Description</TableHead>
             <TableHead className="text-right">Amount</TableHead>
-            <TableHead className="text-right">Balance</TableHead>
+            <TableHead className="text-right">Balance after entry</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -125,13 +133,13 @@ export function UserCreditsTab({ balance, history, onAddCredit }: UserCreditsTab
             const badge = typeBadge[entry.type] ?? typeBadge.adjustment;
             return (
               <TableRow key={entry.id}>
-                <TableCell className="text-sm">{new Date(entry.created_at).toLocaleDateString()}</TableCell>
+                <TableCell className="text-sm">{displayDate(entry.created_at)}</TableCell>
                 <TableCell><Badge className={`text-xs ${badge.className}`}>{badge.label}</Badge></TableCell>
-                <TableCell className="text-sm">{entry.description}</TableCell>
+                <TableCell className="max-w-xs break-words text-sm">{entry.description}</TableCell>
                 <TableCell className={`text-right font-mono text-sm ${entry.amount >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                  {entry.amount >= 0 ? '+' : ''}{Number(entry.amount).toFixed(2)}
+                  {entry.amount >= 0 ? '+' : '−'}{displayCost(Math.abs(entry.amount))}
                 </TableCell>
-                <TableCell className="text-right font-mono text-sm">${Number(entry.balance_after).toFixed(2)}</TableCell>
+                <TableCell className="text-right font-mono text-sm">{displayCost(entry.balance_after)}</TableCell>
               </TableRow>
             );
           })}

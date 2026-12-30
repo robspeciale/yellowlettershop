@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
-import { withAuth } from '@/lib/auth/middleware'
+import { privateOrderRequest } from '@/lib/orders/private-request'
 import { requireStripe } from '@/lib/payments/stripe-config'
 import { CustomerService } from '@/lib/payments/customer-service'
+import { providerMode } from '@/lib/payments/order-payment'
 
 /**
  * SetupIntent — saves a card WITHOUT charging it.
@@ -12,16 +13,18 @@ import { CustomerService } from '@/lib/payments/customer-service'
  * goes straight from the browser to Stripe via the Payment Element; nothing
  * sensitive touches this server.
  *
- * `usage: 'off_session'` is deliberate: the saved card must be re-usable when
- * the customer is not present — required for drip sequences (each touch
- * authorizes days ahead) and for re-authorizing before vendor-gated capture
- * when a proof cycle outlives Stripe's ~7-day authorization window.
+ * Saving a card does not authorize a new hold or a recurring order.
  */
-export const POST = withAuth(async (_req: NextRequest, { userId }) => {
+export const POST = privateOrderRequest(async (req: NextRequest, { userId }) => {
   try {
     const stripe = requireStripe()
-    const customerId = await new CustomerService().ensureCustomer(userId)
+    const service = new CustomerService()
+    const customerId = await service.ensureCustomer(userId, undefined, req.signal)
+    if (!await service.matchesProfile(userId, customerId)) {
+      return NextResponse.json({ error: 'Check your card setup.' }, { status: 409 })
+    }
 
+    req.signal.throwIfAborted()
     const setupIntent = await stripe.setupIntents.create({
       customer: customerId,
       usage: 'off_session',
@@ -31,20 +34,22 @@ export const POST = withAuth(async (_req: NextRequest, { userId }) => {
       metadata: { user_id: userId },
     })
 
-    if (!setupIntent.client_secret) {
-      throw new Error('Stripe returned a SetupIntent without a client secret')
+    if (!setupIntent.client_secret || setupIntent.customer !== customerId ||
+        setupIntent.metadata?.user_id !== userId || !providerMode(setupIntent.livemode) ||
+        !await service.matchesProfile(userId, customerId)) {
+      return NextResponse.json({ error: 'Check your card setup.' }, { status: 409 })
     }
 
-    return NextResponse.json({ clientSecret: setupIntent.client_secret })
+    return NextResponse.json({ clientSecret: setupIntent.client_secret },
+      { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
-    console.error('Setup intent creation error:', error)
 
     if (error instanceof Stripe.errors.StripeError) {
-      return NextResponse.json({ error: `Stripe error: ${error.message}` }, { status: 400 })
+      return NextResponse.json({ error: 'Card setup failed.' }, { status: 400 })
     }
 
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Could not start card setup' },
+      { error: 'Could not start card setup' },
       { status: 500 }
     )
   }

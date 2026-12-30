@@ -1,6 +1,6 @@
 import { describe, it } from 'mocha'
 import { strict as assert } from 'assert'
-import { calculatePricing } from '../../../lib/orders/pricing'
+import { calculatePricing, DEFAULT_PRICING } from '../../../lib/orders/pricing'
 import { toPricingBreakdown } from '../../../lib/orders/pricing-breakdown'
 
 describe('toPricingBreakdown', () => {
@@ -62,8 +62,17 @@ describe('toPricingBreakdown', () => {
     assert.equal(b.addOnServices.length, 1)
     const line = b.addOnServices[0]
     assert.equal(line.id, 'volume_discount')
+    assert.equal(line.name, 'Volume discount (5% at 1000+)')
     assert.equal(line.totalPrice, -(result.discount as number))
     assert.equal(b.totalPrice, result.total)
+  })
+
+  it('shows the upper limit of a bounded printing discount and calculates integer cents', () => {
+    const result = calculatePricing({ serviceLevel: 'full_service', mailPieceFormat: 'postcard_4x6' },
+      500, { ...DEFAULT_PRICING, volumeDiscounts: [{ minQuantity: 500, maxQuantity: 600, percentage: 29 }] })
+    const [line] = toPricingBreakdown(result).addOnServices
+    assert.equal(line.name, 'Volume discount (29% at 500–600)')
+    assert.equal(line.totalPrice, -65.25)
   })
 
   it('produces no add-on lines when there is no discount', () => {

@@ -2,12 +2,11 @@
 
 import { ImageIcon, Replace } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
 import { InspectorSection } from "@/components/designer/inspector/inspector-section"
 import { ToggleGroupField } from "@/components/designer/inspector/fields/toggle-group-field"
 import { ImageCropDialog } from "@/components/designer/inspector/panels/image-crop-dialog"
-import { imageSourceUrl } from "@/components/designer/image-source-url"
-import { controlClass, labelClass } from "@/components/designer/inspector/inspector-styles"
+import { checkedImage } from "@/components/designer/checked-image"
+import { useEditorArtwork } from "@/components/designer/artwork-display"
 import type { ImageDesignElement } from "@/types/designer"
 
 export function ImageInspector({
@@ -19,7 +18,8 @@ export function ImageInspector({
   onUpdate: (updates: Partial<ImageDesignElement>) => void
   onReplace: () => void
 }) {
-  const isPlaceholder = element.src.startsWith("placeholder:")
+  const src = checkedImage(element)
+  const { original, waiting } = useEditorArtwork()
   return (
     <InspectorSection title="Image" icon={ImageIcon}>
       <ToggleGroupField
@@ -41,18 +41,18 @@ export function ImageInspector({
         <Replace className="mr-2 h-4 w-4" />
         Replace image
       </Button>
-      {!isPlaceholder && (
-        <ImageCropDialog src={element.src} onCropped={(dataUrl) => onUpdate({ src: dataUrl })} />
+      {original(element) ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          You can change the fit. Cropping a private image is paused to protect the original.
+        </p>
+      ) : src ? (
+        <ImageCropDialog key={src} src={src} onCropped={(dataUrl) =>
+          onUpdate({ src: dataUrl, sourceUrl: undefined, assetId: undefined })} />
+      ) : (
+        <p role="status" className="text-sm text-muted-foreground">
+          {waiting?.(element) ?? "Image unavailable. Replace it or remove it before viewing the proof."}
+        </p>
       )}
-      <div className="space-y-1">
-        <Label className={labelClass}>Image Source</Label>
-        <textarea
-          className={`${controlClass} min-h-20 w-full resize-none rounded-md border px-3 py-2 text-sm leading-5`}
-          value={imageSourceUrl(element)}
-          readOnly
-          aria-label="Image Source"
-        />
-      </div>
     </InspectorSection>
   )
 }

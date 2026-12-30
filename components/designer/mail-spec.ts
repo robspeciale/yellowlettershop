@@ -6,9 +6,8 @@
 // Coordinate model: ONE design space = inches x DESIGN_PPI (100).
 //   - on-screen scaling is the existing `zoom` (no separate display DPI)
 //   - print = a pure x PRINT_SCALE (3) multiply -> 300 DPI
-// USPS address/indicia zone sizes are documented APPROXIMATIONS isolated
-// here; ops must validate against the current USPS DMM before production
-// print (changing them is a one-line edit).
+// The 4 x 6 back uses the supplier template and earlier proof measurements.
+// Confirm the final merged address and barcode with the printer before release.
 
 export type MailFormatId =
   | 'postcard_4x6'
@@ -34,6 +33,11 @@ export interface SpecRects {
   trim: RectPx
   bleed: RectPx
   safe: RectPx
+  textMetrics?: 'postcard_4x6'
+  reservedBack?: ReadonlyArray<{
+    area: 'return address' | 'postage' | 'delivery address'
+    x: number; y: number; width: number; height: number
+  }>
 }
 
 export interface MailFormat {
@@ -60,7 +64,7 @@ export const MAIL_FORMATS: Record<MailFormatId, MailFormat> = {
     widthIn: 4,
     heightIn: 6,
     bleedIn: 0.125,
-    safeIn: 0.125,
+    safeIn: 0.25,
     isLetter: false,
   },
   postcard_6x9: {
@@ -69,7 +73,7 @@ export const MAIL_FORMATS: Record<MailFormatId, MailFormat> = {
     widthIn: 6,
     heightIn: 9,
     bleedIn: 0.125,
-    safeIn: 0.125,
+    safeIn: 0.25,
     isLetter: false,
   },
   postcard_6x11: {
@@ -78,7 +82,7 @@ export const MAIL_FORMATS: Record<MailFormatId, MailFormat> = {
     widthIn: 6,
     heightIn: 11,
     bleedIn: 0.125,
-    safeIn: 0.125,
+    safeIn: 0.25,
     isLetter: false,
   },
   letter_8_5x11: {
@@ -93,11 +97,70 @@ export const MAIL_FORMATS: Record<MailFormatId, MailFormat> = {
 }
 
 export const DEFAULT_MAIL_FORMAT: MailFormatId = 'postcard_6x9'
+const senderInset = MAIL_FORMATS.postcard_4x6.safeIn * DESIGN_PPI
+export const POSTCARD_4X6_SENDER = {
+  area: 'return address', x: senderInset, y: senderInset, width: 262, height: 95,
+} as const
+
+// Coordinates start at the upper-left trim corner. Redstone labels the 1.97 inch shading as 2 inches.
+export const POSTCARD_4X6_BACK = [
+  POSTCARD_4X6_SENDER,
+  { area: 'postage', x: 495, y: 25, width: 80, height: 84 },
+  { area: 'delivery address', x: 200, y: 200, width: 400, height: 200 },
+  // Earlier proofs centered long addresses beyond the shaded area.
+  { area: 'delivery address', x: 85, y: 183, width: 432, height: 113 },
+] as const
+
+// The PDF centers the Helvetica ascender (718 units), leaving descenders below it.
+// Allow for the full font bounds on both sides of that center, in 1,000 units per em.
+export function postcardTextHeight(text: { fontSize: number; fontWeight?: string | number; lineHeight?: number }) {
+  const bold = text.fontWeight === 'bold' || (typeof text.fontWeight === 'number' && text.fontWeight >= 600)
+  const bottom = bold ? -228 : -225
+  const top = bold ? 962 : 931
+  const ink = text.fontSize * Math.max(718 - 2 * bottom, 2 * top - 718) / 1000
+  return Math.max(ink, text.fontSize * (text.lineHeight ?? 1.2) + 8)
+}
+
 /** Docs saved before formats existed are letter-sized at the legacy scale. */
 export const LEGACY_FALLBACK_FORMAT: MailFormatId = 'letter_8_5x11'
 
 export function isMailFormatId(value: unknown): value is MailFormatId {
-  return typeof value === 'string' && value in MAIL_FORMATS
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(MAIL_FORMATS, value)
+}
+
+export function isMailOrientation(value: unknown): value is MailOrientation {
+  return value === 'portrait' || value === 'landscape'
+}
+
+export class InvalidArtwork extends Error {}
+
+function field<T>(
+  document: object, key: 'formatId' | 'orientation',
+  check: (value: unknown) => value is T,
+): T | undefined {
+  if (!(key in document)) return
+  const value = (document as Record<string, unknown>)[key]
+  if (!Object.prototype.hasOwnProperty.call(document, key) || !check(value)) {
+    throw new InvalidArtwork('Review the saved design size and orientation.')
+  }
+  return value
+}
+
+// A preview request may supply missing dimensions for a legacy document.
+// An explicit value in the artwork cannot be silently overridden.
+export function designGeometry(document: object, request: object = {}) {
+  const storedSize = field(document, 'formatId', isMailFormatId)
+  const requestedSize = field(request, 'formatId', isMailFormatId)
+  const storedOrientation = field(document, 'orientation', isMailOrientation)
+  const requestedOrientation = field(request, 'orientation', isMailOrientation)
+  if ((storedSize && requestedSize && storedSize !== requestedSize) ||
+      (storedOrientation && requestedOrientation && storedOrientation !== requestedOrientation)) {
+    throw new InvalidArtwork('The requested size or orientation differs from the design.')
+  }
+  return {
+    formatId: storedSize ?? requestedSize ?? LEGACY_FALLBACK_FORMAT,
+    orientation: storedOrientation ?? requestedOrientation ?? 'portrait',
+  } as const
 }
 
 function orientedInches(
@@ -140,7 +203,18 @@ export function specRectsPx(
     trim: { x: 0, y: 0, w: W, h: H },
     bleed: { x: -bleed, y: -bleed, w: W + bleed * 2, h: H + bleed * 2 },
     safe: { x: safe, y: safe, w: W - safe * 2, h: H - safe * 2 },
+    ...(formatId === 'postcard_4x6' && orientation === 'landscape' && { textMetrics: 'postcard_4x6' as const, reservedBack: POSTCARD_4X6_BACK }),
+    // The two larger marked landscape guides label a 4 by 2 inch region.
+    // Do not extrapolate 4 x 6 postage or return-address offsets.
+    ...((formatId === 'postcard_6x9' || formatId === 'postcard_6x11') && orientation === 'landscape' && {
+      reservedBack: [{ area: 'delivery address' as const, x: W - 4 * DESIGN_PPI, y: H - 2 * DESIGN_PPI,
+        width: 4 * DESIGN_PPI, height: 2 * DESIGN_PPI }],
+    }),
   }
+}
+
+export function canvasGuides(rects: SpecRects, page: 'front' | 'back'): SpecRects {
+  return page === 'back' ? rects : { ...rects, reservedBack: undefined }
 }
 
 /**
@@ -148,14 +222,10 @@ export function specRectsPx(
  * before formats existed default to legacy letter — elements are NEVER
  * reflowed (no data loss); only the missing field is filled.
  */
-export function withFormatId<T extends { formatId?: unknown }>(
+export function withFormatId<T extends object>(
   doc: T,
 ): T & { formatId: MailFormatId } {
-  const current = (doc as { formatId?: unknown }).formatId
-  return {
-    ...doc,
-    formatId: isMailFormatId(current) ? current : LEGACY_FALLBACK_FORMAT,
-  }
+  return { ...doc, formatId: designGeometry(doc).formatId }
 }
 
 /**

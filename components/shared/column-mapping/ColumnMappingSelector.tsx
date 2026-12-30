@@ -18,11 +18,13 @@ interface ColumnMappingSelectorProps {
   mappingData: ColumnMappingData
   onMappingChange: (ylsField: string, sourceColumn: string | null) => void
   onClearAllMappings?: () => void
+  onAutoMap: () => void
 }
 
 export function ColumnMappingSelector({
   mappingData,
   onMappingChange,
+  onAutoMap,
   onClearAllMappings
 }: ColumnMappingSelectorProps) {
   const { sourceColumns, mappedFields } = mappingData
@@ -46,7 +48,7 @@ export function ColumnMappingSelector({
   const renderFieldMapping = (field: typeof YLS_FIELDS[0]) => {
     const currentMapping = mappedFields[field.key]
     const availableColumns = getAvailableColumns(field.key)
-    const isMapped = currentMapping !== null
+    const isMapped = !!currentMapping
     const isRequired = field.required
 
     return (
@@ -69,6 +71,7 @@ export function ColumnMappingSelector({
             <Button
               variant="ghost"
               size="sm"
+              aria-label={`Clear ${field.label} mapping`}
               onClick={() => clearMapping(field.key)}
               className="h-6 w-6 p-0"
             >
@@ -78,8 +81,8 @@ export function ColumnMappingSelector({
         </div>
 
         <Select
-          value={currentMapping || '__unmapped__'}
-          onValueChange={(value) => onMappingChange(field.key, value === '__unmapped__' ? null : value)}
+          value={currentMapping ? 'field:' + currentMapping : '__unmapped__'}
+          onValueChange={(value) => onMappingChange(field.key, value.startsWith('field:') ? value.slice(6) : null)}
         >
           <SelectTrigger 
             id={`mapping-${field.key}`}
@@ -90,13 +93,13 @@ export function ColumnMappingSelector({
           <SelectContent>
             <SelectItem value="__unmapped__">-- Not mapped --</SelectItem>
             {availableColumns.map(column => (
-              <SelectItem key={column} value={column}>
+              <SelectItem key={column} value={'field:' + column}>
                 {column}
               </SelectItem>
             ))}
             {/* Show currently mapped column even if it would normally be filtered out */}
             {currentMapping && !availableColumns.includes(currentMapping) && (
-              <SelectItem value={currentMapping}>
+              <SelectItem value={'field:' + currentMapping}>
                 {currentMapping} (currently mapped)
               </SelectItem>
             )}
@@ -160,7 +163,7 @@ export function ColumnMappingSelector({
       </div>
 
       {/* Quick Actions */}
-      <div className="mt-6 flex space-x-3">
+      <div className="mt-6 flex flex-wrap gap-3">
         <Button
           variant="outline"
           size="sm"
@@ -180,37 +183,7 @@ export function ColumnMappingSelector({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => {
-            // Auto-map based on field names
-            const autoMapping: Record<string, string | null> = {}
-            YLS_FIELDS.forEach(field => {
-              autoMapping[field.key] = null
-            })
-            
-            // Simple auto-mapping logic
-            sourceColumns.forEach(sourceCol => {
-              const normalizedSource = sourceCol.toLowerCase().trim()
-              const matchedField = YLS_FIELDS.find(field => {
-                const fieldVariations = [
-                  field.key.toLowerCase(),
-                  field.label.toLowerCase().replace(/\s+/g, '_'),
-                  field.label.toLowerCase().replace(/\s+/g, '')
-                ]
-                return fieldVariations.some(variation => 
-                  normalizedSource.includes(variation) || variation.includes(normalizedSource)
-                )
-              })
-              
-              if (matchedField && !Object.values(autoMapping).includes(sourceCol)) {
-                autoMapping[matchedField.key] = sourceCol
-              }
-            })
-
-            // Apply auto-mapping
-            Object.entries(autoMapping).forEach(([field, column]) => {
-              onMappingChange(field, column)
-            })
-          }}
+          onClick={onAutoMap}
         >
           Auto-Map
         </Button>

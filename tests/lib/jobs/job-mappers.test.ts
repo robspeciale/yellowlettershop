@@ -7,6 +7,8 @@ import {
   estimateTimeRemaining,
   fromJobRow,
   generateJobId,
+  jobRecord,
+  jobSummary,
   toInsertRow,
 } from '../../../lib/jobs/job-mappers'
 
@@ -103,10 +105,29 @@ describe('fromJobRow', () => {
     assert.equal(job.completedAt, undefined)
   })
 
-  it('falls back safely on unknown enum values', () => {
-    const job = fromJobRow({ ...baseRow, type: 'bogus', status: 'weird' })
-    assert.equal(job.type, 'import_spreadsheet')
-    assert.equal(job.status, 'pending')
+  it('never turns an unknown type, status or date into a new pending import', () => {
+    for (const invalid of [{ type: 'bogus' }, { status: 'weird' }, { created_at: '' }]) {
+      assert.throws(() => fromJobRow({ ...baseRow, ...invalid }), /Invalid job record/)
+    }
+  })
+
+  it('keeps historical success counts out of reports and allows cancellation only before work starts', () => {
+    const row = { ...baseRow, user_id: '00000000-0000-4000-8000-000000000001', result: { updated: 42 } }
+    for (const status of ['running', 'completed', 'pending']) {
+      const summary = jobSummary(jobRecord.parse({ ...row, status }))
+      assert.deepEqual(summary, {
+        id: row.id, type: row.type, status: 'review', createdAt: row.created_at, canCancel: false, verified: false,
+      })
+    }
+    const waiting = { ...row, status: 'pending', started_at: null, progress: 0 }
+    assert.equal(jobSummary(jobRecord.parse(waiting)).canCancel, false)
+    assert.equal(jobSummary(jobRecord.parse(waiting), true).canCancel, true)
+    assert.equal(jobSummary(jobRecord.parse({ ...waiting, progress: 1 }), true).canCancel, false)
+    assert.equal(jobSummary(jobRecord.parse({ ...waiting, completed_at: row.created_at }), true).canCancel, false)
+    for (const bad of [{ type: 'bogus' }, { status: 'unknown' }, { id: 'Private' }, { user_id: null },
+      { created_at: '' }, { started_at: 'yesterday' }, { completed_at: 'invalid' }]) {
+      assert.equal(jobRecord.safeParse({ ...waiting, ...bad }).success, false)
+    }
   })
 
   it('round-trips insert -> row -> Job for the stable fields', () => {

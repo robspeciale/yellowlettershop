@@ -1,5 +1,31 @@
 # YLS Implementation Status — Codebase-vs-Docs Audit
 
+**December 18, 2026 · Revision 2026-12-18.1.** [Standalone spreadsheet imports](../docs/development-history.md#standalone-spreadsheet-imports) are paused locally.
+Both legacy endpoints and direct import jobs return 503 after authentication. The worker fails old imports without claiming it saved rows.
+Order uploads use `/api/orders/upload-list`. List permissions, pilot access and supplier controls remain unchanged.
+
+**December 17, 2026 · Revision 2026-12-17.6.** The [separate Check Letter test](../tests/orders/README.md#separate-check-letter) compares PDF text positions and rendered window pixels.
+The aligned fictional case passes. Shifted and obscured samples fail. All three remain on hold.
+The test uses the Yellow Letter retail price when supplied. There is no live price, printer decision or customer route.
+The [product-specific template and Redstone procedure](redstone-requirements.md#check-letter) remain unverified.
+
+**December 17, 2026 · Revision 2026-12-17.5.** The [local fixture](../tests/orders/README.md#fold-verification) checks Rob’s vertical-first, horizontal-second quarter-fold.
+Both paper options use an 8.5 × 11-inch portrait sheet. The nominal folded size is 4.25 × 5.5 inches.
+Redstone’s procedure and fit in both envelopes remain unverified. The selection and hold rules are unchanged.
+
+**December 17, 2026 · Revision 2026-12-17.4.** The [primary fictional order](../tests/orders/README.md) now uses the Yellow Letter and a windowless ivory invitation envelope.
+A6 is the default. The isolated preview demonstrates both preferences. The fixture exercises confirmed stockouts, uncertainty and mandatory sizes.
+The local PDF verifies sample content only. The letter has no approved printer configuration, quote or release.
+The 4 x 6 remains the secondary checkout regression. The pilot stays closed. Rob deferred Kim’s drill. Production approval remains manual.
+
+**December 17, 2026 · Revision 2026-12-17.3.** The [local pilot policy](pilot-policy.md) supersedes the earlier validation proposal.
+The simulation includes validation with mailing. It enforces one new batch per draft, five total and $20 in cumulative reservations.
+Separate fees, credits, standalone checks and provider calls stay off. The testing month has not started.
+Kim is the designated backup. The incident desk uses fictional cases only. See [local verification](../docs/development-history.md#local-validation-policy-and-backup-coverage).
+Staffed hours, real identity and delivery checks still require confirmation. Customer access remains closed.
+
+**December 17, 2026 · Phase 0 update.** [Current evidence](../docs/development-history.md#local-shadow-review) supersedes the August integration assumptions below. [Rob’s requirements](redstone-requirements.md) and [P0.9a–e](redstone-proof-review.md) govern approval. The local Stage 3 dashboard uses fictional files and simulated actions. Rob sent the ten-question follow-up. The matching notification, merged proof and mandatory production hold remain unverified. The catalog is empty. Paid checks, live submission, production approval and customer access remain closed.
+
 **Date:** 2026-08-02 (release update; base audit 2026-07-31) · **Branch:**
 `main` — see §0 · **Method:** evidence-gated code verification (3 parallel audit
 agents: full codebase inventory, planned-feature extraction from the April-2025
@@ -151,7 +177,7 @@ signed URL) → approve → capture → confirmation email → live status timel
 - PII RLS hardening, private proof bucket, secret-leak remediation + `sb_*` key migration (2026-06-14)
 
 ### Mailing lists / validation
-- CSV/XLSX/ODS import → `mailing_list_records` (ExcelJS, 10MB cap), column mapping w/ required-field gate, dedup (real grouping/keep-strategy/version backup), version history + restore, audit log, manager UI (84 components)
+- Use the order upload path for spreadsheet mapping and saving. The separate list manager and its background importer remain restricted. See the December 18 checks above.
 - Real AccuZip on the order path (`/validate/batch`, loud 503 in prod without key) — `lib/api/accuzip/validation.ts`
 
 ### Browser-smoke verification (2026-07-31, full loop through the real UI)
@@ -314,6 +340,8 @@ merged. The earlier light-dark-theme redesign was completed then scrapped by
 the owner (archived at tag `archive/light-dark-theme-5978f79`).
 
 ## 8b. Redstone Mail API — live-verified findings (2026-08-01)
+
+**Historical investigation only.** The [current API guide](redstone-requirements.md#current-api-evidence) documents flat and wrapped requests, HTTP 201 responses, duplicate prevention, sandbox processing, proof delivery and approval or denial. The current client blocks submissions. Unknown outcomes require reconciliation. Do not replay the examples below. No automatic retries, external orders, decision calls or email fallback are authorized.
 
 **`dev-docs/api-redstone.md` was fabricated and is gone** — archived 2026-08-02
 to `archive/api-redstone-fabricated-2026-08/`, whose README carries the

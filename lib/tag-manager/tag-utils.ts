@@ -1,85 +1,76 @@
 import { createClient } from '@/utils/supabase/client'
+import { createTag, labelKey } from '@/lib/tags/contract'
+import { confirmTag, personalTags, saveTag } from '@/lib/tags/client'
 
-interface CreateTagParams {
-  name: string
-  color?: string
-  category?: string
-  description?: string
+export function mediaTagRequest(name: string) {
+  return createTag.parse({
+    name, category: 'custom', color: generateDefaultTagColor(name),
+    description: 'Auto-created tag for media files', visibility: 'private', sort_order: 100,
+  })
 }
 
-/**
- * Automatically creates a tag in the Tag Manager system if it doesn't exist
- * This ensures that tags created during file operations are available system-wide
- */
-export async function ensureTagExists(tagName: string): Promise<boolean> {
+// Check the owner again after every operation. A missing lookup is not
+// evidence that a new tag is needed. Never retry an uncertain creation.
+export function ensureTagExists(tagName: string, owner?: string): Promise<boolean> {
+  return ensureTagsExist([tagName], owner)
+}
+
+export async function ensureTagsExist(tagNames: string[], owner?: string): Promise<boolean> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 15000)
+  const { signal } = controller
   try {
-    const supabase = createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-
-    if (!user) {
-      console.error('User not authenticated for tag creation')
-      return false
-    }
-
-    // Check if tag already exists
-    const existingTagsResponse = await fetch(`/api/tags?userId=${user.id}`)
-    if (existingTagsResponse.ok) {
-      const { tags } = await existingTagsResponse.json()
-      const tagExists = tags.some((tag: any) =>
-        tag.name.toLowerCase() === tagName.toLowerCase()
-      )
-
-      if (tagExists) {
-        return true // Tag already exists
-      }
-    }
-
-    // Create new tag with default properties
-    const newTag: CreateTagParams = {
-      name: tagName,
-      category: 'custom', // Default category for media library tags
-      color: generateDefaultTagColor(tagName),
-      description: `Auto-created tag for media files`
-    }
-
-    const createResponse = await fetch('/api/tags', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: newTag.name,
-        category: newTag.category,
-        color: newTag.color,
-        description: newTag.description,
-        visibility: 'private',
-        sort_order: 100, // Default sort order for auto-created tags
-        is_system: false
-      })
+    const inputs = new Map(tagNames.map(raw => {
+      const name = raw.trim()
+      const input = mediaTagRequest(name)
+      return [labelKey(name), input] as const
+    }))
+    if (!inputs.size) return true
+    const { auth } = createClient()
+    // Auth lookups cannot take an AbortSignal. Stop waiting on the same
+    // deadline as the tag requests so a late lookup cannot resume a save.
+    const stopped = new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
     })
-
-    if (createResponse.ok) {
-      console.log(`Auto-created tag: ${tagName}`)
-      return true
-    } else {
-      console.error('Failed to create tag:', await createResponse.text())
-      return false
+    const { data, error } = await Promise.race([auth.getUser(), stopped])
+    if (error || !data.user || (owner && owner !== data.user.id)) return false
+    const verified = data.user.id
+    const session = {
+      owner: verified,
+      end: () => controller.abort(),
+      async token() {
+        const result = await Promise.race([auth.getSession(), stopped])
+        const current = result.data.session
+        if (result.error || !current?.access_token || current.user.id !== verified) {
+          throw Error('Account changed')
+        }
+        return current.access_token
+      },
     }
-  } catch (error) {
-    console.error('Error ensuring tag exists:', error)
+    let tags = await personalTags(session, signal)
+    // Keep every reviewed identity through the last read. A new label does
+    // not confirm an older label that disappeared during the same operation.
+    const expected = tags.filter(tag => inputs.has(labelKey(tag.name)))
+    const consistent = () => expected.every(tag => confirmTag(tags, tag))
+    if (!consistent()) return false
+    for (const [key, input] of inputs) {
+      const matches = tags.filter(tag => labelKey(tag.name) === key)
+      if (matches.length > 1) return false
+      if (matches.length === 1) {
+        if (!expected.some(tag => tag.id === matches[0].id)) expected.push(matches[0])
+        continue
+      }
+      const receipt = await saveTag(session, signal, input)
+      tags = await personalTags(session, signal)
+      expected.push(receipt)
+      if (!consistent()) return false
+    }
+    return expected.length === inputs.size && consistent()
+  } catch {
     return false
+  } finally {
+    clearTimeout(timer)
   }
-}
-
-/**
- * Ensures multiple tags exist in the Tag Manager system
- */
-export async function ensureTagsExist(tagNames: string[]): Promise<boolean> {
-  const results = await Promise.all(
-    tagNames.map(tagName => ensureTagExists(tagName.trim()))
-  )
-
-  return results.every(result => result === true)
 }
 
 /**

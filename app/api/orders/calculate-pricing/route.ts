@@ -2,76 +2,56 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withAuth } from '@/lib/auth/middleware'
 import { createClient } from '@/utils/supabase/service'
-import { calculatePricing } from '@/lib/orders/pricing'
+import { mailingSchema } from '@/lib/orders/mailing-options'
+import { estimateRequestSchema } from '@/lib/orders/mailing-estimate'
+import { calculatePricing, UnavailableFormatError } from '@/lib/orders/pricing'
+import { approvedPrinter, approvedProduct } from '@/lib/orders/production-check'
 import { loadPricingConfig } from '@/lib/orders/pricing-config'
 
 const PricingRequestSchema = z.object({
-  mailingOptions: z.object({
-    serviceLevel: z.enum(['full_service', 'ship_processed', 'print_only']),
-    mailPieceFormat: z.enum(['postcard_4x6', 'postcard_5x7', 'letter_8_5x11', 'letter_folded']).optional(),
-    paperStock: z.enum(['standard_14pt', 'premium_16pt', 'luxury_18pt']).optional(),
-    finish: z.enum(['matte', 'gloss', 'uv_coating']).optional(),
-    postageType: z.enum(['first_class_forever', 'first_class_discounted', 'standard']).optional(),
-    includePostage: z.boolean().optional()
-  }),
-  recordCount: z.number().min(1)
+  mailingOptions: mailingSchema,
+  recordCount: z.number().int().positive()
 })
 
-export const POST = withAuth(async (req: NextRequest, { userId: _userId }) => {
+export const POST = withAuth(async (req: NextRequest) => {
+  const headers = { 'Cache-Control': 'private, no-store' }
+  const unavailable = () => NextResponse.json(
+    { error: 'This printing combination is unavailable. Keep your draft.' }, { status: 409, headers })
   try {
-    const body = await req.json()
-    const { mailingOptions, recordCount } = PricingRequestSchema.parse(body)
-    const config = await loadPricingConfig(createClient())
+    const body = await req.json().catch(() => null)
+    // Older callers still receive the original PricingResult. Never downgrade
+    // a malformed wizard request to a legacy estimate with default options.
+    const request = body && typeof body === 'object' && ('requestId' in body || 'orientation' in body)
+      ? estimateRequestSchema.parse(body) : PricingRequestSchema.parse(body)
+    const { mailingOptions, recordCount } = request
+    const product = approvedProduct(mailingOptions, recordCount)
+    if (!product || ('orientation' in request && product.orientation !== request.orientation)) return unavailable()
+    const db = createClient()
+    const config = (await loadPricingConfig(db)).forProduct(product)
+    if (!config || !await approvedPrinter(db, product)) return unavailable()
     const result = calculatePricing(mailingOptions, recordCount, config)
-    return NextResponse.json(result)
+    return NextResponse.json('requestId' in request
+      ? { ...result, requestId: request.requestId, selection: { ...request.mailingOptions, orientation: request.orientation } }
+      : result, { headers })
   } catch (error) {
-    console.error('Pricing calculation error:', error)
+    if (error instanceof UnavailableFormatError) return NextResponse.json({ error: error.message }, { status: 409, headers })
 
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: 'Invalid request data', details: error.errors },
-        { status: 400 }
+        { error: 'Invalid request data' },
+        { status: 400, headers }
       )
     }
 
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Pricing calculation failed' },
-      { status: 500 }
+      { error: 'Pricing calculation failed' },
+      { status: 500, headers }
     )
   }
 })
 
-// Get pricing information and tiers (for display purposes)
-export const GET = withAuth(async (req: NextRequest, { userId: _userId }) => {
-  try {
-    const url = new URL(req.url)
-    const recordCount = parseInt(url.searchParams.get('recordCount') || '100')
-    const config = await loadPricingConfig(createClient())
-
-    const examples = {
-      postcard_4x6_500: calculatePricing(
-        { serviceLevel: 'full_service', mailPieceFormat: 'postcard_4x6' },
-        500,
-        config
-      ),
-      postcard_5x7_1000: calculatePricing(
-        { serviceLevel: 'full_service', mailPieceFormat: 'postcard_5x7' },
-        1000,
-        config
-      ),
-      letter_2500: calculatePricing(
-        { serviceLevel: 'full_service', mailPieceFormat: 'letter_8_5x11' },
-        2500,
-        config
-      )
-    }
-
-    return NextResponse.json({ recordCount, examples })
-  } catch (error) {
-    console.error('Pricing info error:', error)
-    return NextResponse.json(
-      { error: 'Failed to get pricing information' },
-      { status: 500 }
-    )
-  }
-})
+// No generic price examples. Every estimate requires an eligible product and quantity.
+export const GET = withAuth(async () => NextResponse.json(
+  { error: 'Select the mailing options and quantity to get an estimate.' },
+  { status: 405, headers: { Allow: 'POST' } }
+))

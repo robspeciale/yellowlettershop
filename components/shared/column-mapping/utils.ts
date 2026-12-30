@@ -3,7 +3,7 @@ import { ColumnStatistics } from './types'
 /**
  * Analyze data columns to generate statistics
  */
-export function analyzeColumnData(data: any[]): ColumnStatistics[] {
+export function analyzeColumnData(data: Record<string, unknown>[]): ColumnStatistics[] {
   if (!data || data.length === 0) return []
 
   const columns = Object.keys(data[0] || {})
@@ -41,7 +41,7 @@ export function analyzeColumnData(data: any[]): ColumnStatistics[] {
 /**
  * Detect the data type of a column based on its values
  */
-function detectDataType(values: any[]): ColumnStatistics['dataType'] {
+function detectDataType(values: unknown[]): ColumnStatistics['dataType'] {
   if (values.length === 0) return 'text'
 
   // Take a sample of values for analysis
@@ -133,127 +133,62 @@ function isAddress(str: string): boolean {
   return addressIndicators.some(pattern => pattern.test(str))
 }
 
-/**
- * Generate auto-mapping suggestions based on column names and data patterns
- */
+// Only a complete, unambiguous heading can select a field automatically.
+// Removing all non-Latin characters used to turn some labels into the empty
+// string. Substring matching then offered the same column for several fields.
+const aliases: Record<string, string[]> = {
+  first_name: ['firstname', 'first', 'fname', 'givenname'],
+  last_name: ['lastname', 'last', 'lname', 'surname', 'familyname'],
+  email: ['email', 'emailaddress', 'mail'],
+  phone: ['phone', 'phonenumber', 'telephone', 'mobile', 'cell', 'tel'],
+  address_line_1: ['address', 'address1', 'addressline1', 'street', 'streetaddress', 'mailingaddress', 'mailingaddress1'],
+  address_line_2: ['address2', 'addressline2', 'unit', 'apt', 'suite', 'apartment', 'mailingaddress2'],
+  city: ['city', 'town', 'municipality', 'mailingcity'],
+  state: ['state', 'st', 'province', 'region', 'mailingstate'],
+  zip_code: ['zip', 'zipcode', 'postal', 'postalcode', 'postcode', 'mailingzip', 'mailingzipcode'],
+  company: ['company', 'companyname', 'business', 'organization', 'org'],
+  property_type: ['propertytype', 'proptype'],
+  bedrooms: ['bedrooms', 'beds', 'bedroomcount'],
+  bathrooms: ['bathrooms', 'baths', 'bathroomcount'],
+  square_feet: ['squarefeet', 'sqft', 'size'],
+  year_built: ['yearbuilt', 'builtyear', 'constructionyear'],
+  estimated_value: ['estimatedvalue', 'value', 'propertyvalue', 'homevalue'],
+  loan_amount: ['loanamount', 'mortgageamount', 'loan'],
+  loan_type: ['loantype'],
+  interest_rate: ['interestrate'],
+  age: ['age'],
+  income: ['income', 'householdincome'],
+  marital_status: ['maritalstatus'],
+}
+
 export function generateAutoMappingSuggestions(
   sourceColumns: string[],
   columnStats: ColumnStatistics[]
 ): Record<string, { column: string; confidence: number }> {
+  // Preserve the shared call signature. Sample values cannot authorize a mapping.
+  void columnStats
   const suggestions: Record<string, { column: string; confidence: number }> = {}
-
-  const mappingPatterns: Record<string, {
-    namePatterns: string[]
-    dataTypePreference?: ColumnStatistics['dataType']
-    minConfidence?: number
-  }> = {
-    first_name: {
-      namePatterns: ['first_name', 'firstname', 'first', 'fname', 'givenname', 'given_name'],
-      dataTypePreference: 'text',
-      minConfidence: 0.7
-    },
-    last_name: {
-      namePatterns: ['last_name', 'lastname', 'last', 'lname', 'surname', 'familyname', 'family_name'],
-      dataTypePreference: 'text',
-      minConfidence: 0.7
-    },
-    email: {
-      namePatterns: ['email', 'email_address', 'e_mail', 'emailaddress', 'mail'],
-      dataTypePreference: 'email',
-      minConfidence: 0.9
-    },
-    phone: {
-      namePatterns: ['phone', 'phone_number', 'telephone', 'mobile', 'cell', 'tel'],
-      dataTypePreference: 'phone',
-      minConfidence: 0.8
-    },
-    address_line_1: {
-      namePatterns: ['address', 'address1', 'address_line_1', 'street', 'street_address', 'streetaddress'],
-      dataTypePreference: 'address',
-      minConfidence: 0.8
-    },
-    city: {
-      namePatterns: ['city', 'town', 'municipality'],
-      dataTypePreference: 'text',
-      minConfidence: 0.8
-    },
-    state: {
-      namePatterns: ['state', 'st', 'province', 'region'],
-      dataTypePreference: 'text',
-      minConfidence: 0.8
-    },
-    zip_code: {
-      namePatterns: ['zip', 'zip_code', 'zipcode', 'postal_code', 'postalcode', 'postcode'],
-      dataTypePreference: 'text',
-      minConfidence: 0.8
-    }
+  const labels = sourceColumns.map(column => ({
+    column, key: column.normalize('NFKC').toLowerCase().replace(/[\s_.-]+/gu, ''),
+  }))
+  for (const [field, patterns] of Object.entries(aliases)) {
+    const matches = labels.filter(({ key }) => key && patterns.includes(key))
+    if (matches.length === 1) suggestions[field] = { column: matches[0].column, confidence: 1 }
   }
-
-  sourceColumns.forEach(sourceCol => {
-    const normalizedSource = sourceCol.toLowerCase().trim().replace(/[^a-z0-9]/g, '')
-    const columnStat = columnStats.find(stat => stat.columnName === sourceCol)
-
-    for (const [ylsField, config] of Object.entries(mappingPatterns)) {
-      let confidence = 0
-
-      // Check name pattern matching
-      const nameMatch = config.namePatterns.some(pattern => {
-        const normalizedPattern = pattern.replace(/[^a-z0-9]/g, '')
-        if (normalizedSource === normalizedPattern) return true
-        if (normalizedSource.includes(normalizedPattern) || normalizedPattern.includes(normalizedSource)) {
-          confidence = 0.8
-          return true
-        }
-        return false
-      })
-
-      if (nameMatch && normalizedSource === config.namePatterns.find(p => p.replace(/[^a-z0-9]/g, '') === normalizedSource)?.replace(/[^a-z0-9]/g, '')) {
-        confidence = 1.0 // Exact match
-      }
-
-      // Boost confidence based on data type match
-      if (columnStat && config.dataTypePreference && columnStat.dataType === config.dataTypePreference) {
-        confidence += 0.2
-      }
-
-      // Apply minimum confidence threshold
-      if (confidence >= (config.minConfidence || 0.7)) {
-        // Only suggest if we don't have a better suggestion already
-        if (!suggestions[ylsField] || suggestions[ylsField].confidence < confidence) {
-          suggestions[ylsField] = { column: sourceCol, confidence }
-        }
-      }
-    }
-  })
-
   return suggestions
 }
 
-/**
- * Smart auto-mapping that considers both naming patterns and data types
- */
 export function performSmartAutoMapping(
   sourceColumns: string[],
   columnStats: ColumnStatistics[],
   existingMappings: Record<string, string | null>
 ): Record<string, string | null> {
-  const suggestions = generateAutoMappingSuggestions(sourceColumns, columnStats)
-  const newMappings: Record<string, string | null> = { ...existingMappings }
-
-  // Apply suggestions with conflict resolution
-  const usedColumns = new Set<string>()
-
-  // Sort suggestions by confidence (highest first)
-  const sortedSuggestions = Object.entries(suggestions)
-    .sort(([, a], [, b]) => b.confidence - a.confidence)
-
-  for (const [ylsField, suggestion] of sortedSuggestions) {
-    // Skip if field already mapped or column already used
-    if (newMappings[ylsField] || usedColumns.has(suggestion.column)) continue
-
-    newMappings[ylsField] = suggestion.column
-    usedColumns.add(suggestion.column)
+  const selected = { ...existingMappings }
+  const used = new Set(Object.values(existingMappings))
+  for (const [field, { column }] of Object.entries(generateAutoMappingSuggestions(sourceColumns, columnStats))) {
+    if (selected[field] || used.has(column)) continue
+    selected[field] = column
+    used.add(column)
   }
-
-  return newMappings
+  return selected
 }

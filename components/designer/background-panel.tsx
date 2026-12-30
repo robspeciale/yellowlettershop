@@ -2,6 +2,7 @@
 
 import { PaintBucket } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useEditorArtwork } from "@/components/designer/artwork-display"
 import { AssetPicker } from "@/components/designer/asset-picker"
 import { ColorField } from "@/components/designer/inspector/fields/color-field"
 import { ToggleGroupField } from "@/components/designer/inspector/fields/toggle-group-field"
@@ -17,6 +18,7 @@ export function BackgroundPanel({
   isLoadingImages,
   isUploadingImage,
   onUploadImage,
+  onPickImage,
   onChange,
 }: {
   page: DesignerPage
@@ -25,13 +27,15 @@ export function BackgroundPanel({
   imageLibraryError: string | null
   isLoadingImages: boolean
   isUploadingImage: boolean
-  onUploadImage: (file: File, name: string) => Promise<void>
+  onPickImage: (asset: DesignerImageAsset) => void
+  onUploadImage: (file: File, name: string) => Promise<boolean>
   onChange: (next: PageBackground | undefined) => void
 }) {
   const commit = (next: PageBackground) => {
     onChange(!next.color && !next.image ? undefined : next)
   }
   const image = background?.image
+  const { resolve, waiting } = useEditorArtwork()
 
   return (
     <div className="space-y-4 bg-card p-4 text-foreground">
@@ -50,28 +54,36 @@ export function BackgroundPanel({
       </InspectorSection>
 
       <InspectorSection title="Full-bleed image" icon={PaintBucket}>
-        {image && !image.src.startsWith("placeholder:") ? (
+        {image ? (
           <div className="space-y-3">
-            <ToggleGroupField
-              label="Fit"
-              value={image.fit}
-              options={[
-                { value: "cover", label: "Cover" },
-                { value: "contain", label: "Contain" },
-              ]}
-              onChange={(v) =>
-                commit({ ...background, image: { ...image, fit: v as "cover" | "contain" } })
-              }
-            />
-            <SliderField
-              label="Opacity"
-              value={image.opacity ?? 1}
-              min={0}
-              max={1}
-              step={0.05}
-              format={(v) => `${Math.round(v * 100)}%`}
-              onChange={(opacity) => commit({ ...background, image: { ...image, opacity } })}
-            />
+            {!resolve(image) ? (
+              <p role="alert" className="text-sm text-destructive">
+                {waiting?.(image) ?? "This background image is unavailable. Remove or replace it before viewing the proof."}
+              </p>
+            ) : (
+              <>
+                <ToggleGroupField
+                  label="Fit"
+                  value={image.fit}
+                  options={[
+                    { value: "cover", label: "Cover" },
+                    { value: "contain", label: "Contain" },
+                  ]}
+                  onChange={(v) =>
+                    commit({ ...background, image: { ...image, fit: v as "cover" | "contain" } })
+                  }
+                />
+                <SliderField
+                  label="Opacity"
+                  value={image.opacity ?? 1}
+                  min={0.05}
+                  max={1}
+                  step={0.05}
+                  format={(v) => `${Math.round(v * 100)}%`}
+                  onChange={(opacity) => commit({ ...background, image: { ...image, opacity } })}
+                />
+              </>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -94,18 +106,7 @@ export function BackgroundPanel({
           isLoadingImages={isLoadingImages}
           isUploadingImage={isUploadingImage}
           onUploadImage={onUploadImage}
-          onPick={(asset) =>
-            commit({
-              ...background,
-              image: {
-                assetId: asset.id,
-                src: asset.url,
-                sourceUrl: asset.sourceUrl,
-                fit: image?.fit ?? "cover",
-                opacity: image?.opacity ?? 1,
-              },
-            })
-          }
+          onPick={onPickImage}
         />
       </InspectorSection>
     </div>

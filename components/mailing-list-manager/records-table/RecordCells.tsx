@@ -4,20 +4,20 @@ import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { Ban, MailX, Trash, X } from 'lucide-react';
+import { Ban, MailX, X } from 'lucide-react';
 import { TagsDropdown } from '../tags-dropdown';
 import { CampaignUsageTooltip } from '../campaign-usage-tooltip';
 import type { MailingRecordUI } from '@/types/mailing-records';
 
 interface CampaignTooltipShape {
   id: string;
+  name?: string;
   orderId: string;
   mailedDate: string;
 }
@@ -34,7 +34,6 @@ export interface RecordCellProps {
     id: string,
     status: 'active' | 'doNotContact' | 'returnedMail'
   ) => void;
-  onDelete: (id: string) => void;
   onAddTag: (listId: string, tagId: string) => void;
   onRemoveTag: (listId: string, tagId: string) => void;
   onRecordFieldEdit: (id: string, field: string, value: string) => void;
@@ -47,133 +46,53 @@ export interface RecordCellProps {
   onOpenCampaignModal: (campaigns: CampaignTooltipShape[], title: string) => void;
 }
 
-export function SelectCell({
-  record,
-  selectedRecords,
-  onCheckboxToggle,
-}: {
-  record: MailingRecordUI;
-  selectedRecords: string[];
-  onCheckboxToggle: (id: string) => void;
-}) {
-  return (
-    <Checkbox
-      checked={selectedRecords.includes(record.id)}
-      onCheckedChange={() => onCheckboxToggle(record.id)}
-      aria-label={`Select ${record.firstName} ${record.lastName}`}
-    />
-  );
-}
-
 export function ActionsCell({
   record,
   onUpdateStatus,
-  onDelete,
 }: {
   record: MailingRecordUI;
   onUpdateStatus: (
     id: string,
     status: 'active' | 'doNotContact' | 'returnedMail'
   ) => void;
-  onDelete: (id: string) => void;
 }) {
+  const name = [record.firstName, record.lastName].filter(Boolean).join(' ')
+  const location = [record.address, record.addressLine2, record.city, record.state, record.zipCode].filter(Boolean).join(' ')
+  const recipient = name || location || 'Unnamed record'
+  const label = name && location ? name + ', ' + location : recipient
+  const protection = record.status === 'doNotContact' ? 'Do Not Contact'
+    : record.status === 'returnedMail' ? 'Returned Mail' : 'Status needs review'
+  const actions = [
+    { title: 'Mark as Do Not Contact', icon: Ban, run: () => onUpdateStatus(record.id, 'doNotContact') },
+    { title: 'Mark as Returned Mail', icon: MailX, run: () => onUpdateStatus(record.id, 'returnedMail') },
+  ]
   return (
-    <div className='flex items-center gap-1 flex-wrap'>
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant='outline'
-              size='sm'
-              onClick={() =>
-                onUpdateStatus(
-                  record.id,
-                  record.status === 'doNotContact' ? 'active' : 'doNotContact'
-                )
-              }
-              className={`yellow-hover-button ${
-                record.status === 'doNotContact'
-                  ? 'bg-red-100 text-red-700 border-red-300 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800'
-                  : ''
-              }`}
-            >
-              <Ban className='h-4 w-4' />
-              <span className='sr-only'>
-                {record.status === 'doNotContact'
-                  ? 'Reactivate'
-                  : 'Mark as Do Not Contact'}
-              </span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>
-              {record.status === 'doNotContact'
-                ? 'Reactivate'
-                : 'Mark as Do Not Contact'}
-            </p>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant='outline'
-              size='sm'
-              onClick={() =>
-                onUpdateStatus(
-                  record.id,
-                  record.status === 'returnedMail' ? 'active' : 'returnedMail'
-                )
-              }
-              className={`yellow-hover-button ${
-                record.status === 'returnedMail'
-                  ? 'bg-amber-100 text-amber-700 border-amber-300 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-800'
-                  : ''
-              }`}
-            >
-              <MailX className='h-4 w-4' />
-              <span className='sr-only'>
-                {record.status === 'returnedMail'
-                  ? 'Reactivate'
-                  : 'Mark as Returned Mail'}
-              </span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>
-              {record.status === 'returnedMail'
-                ? 'Reactivate'
-                : 'Mark as Returned Mail'}
-            </p>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant='outline'
-              size='sm'
-              onClick={() => {
-                console.log('Delete button clicked for record:', { id: record.id, record });
-                onDelete(record.id);
-              }}
-              className='yellow-hover-button'
-            >
-              <Trash className='h-4 w-4' />
-              <span className='sr-only'>Delete</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>Delete Record</p>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+    <div className="space-y-1 whitespace-normal break-words">
+      <div className="max-w-[180px] text-sm font-medium">
+        {recipient}
+        {name && location && <p className="text-xs font-normal text-muted-foreground">{location}</p>}
+      </div>
+      {record.status !== 'active' ? (
+        <span className="text-sm font-medium">{protection}</span>
+      ) : (
+        <div className="flex flex-wrap gap-1">
+          <TooltipProvider>
+            {actions.map(({ title, icon: Icon, run }) => (
+              <Tooltip key={title}>
+                <TooltipTrigger asChild>
+                  <Button type="button" className="yellow-hover-button" size="sm" variant="outline"
+                    onClick={run} aria-label={title + ' for ' + label}>
+                    <Icon className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{title}</TooltipContent>
+              </Tooltip>
+            ))}
+          </TooltipProvider>
+        </div>
+      )}
     </div>
-  );
+  )
 }
 
 export function TagsCell({
@@ -197,7 +116,7 @@ export function TagsCell({
         >
           {tag.name}
           <button
-            onClick={() => onRemoveTag(record.listId, tag.id)}
+            onClick={() => onRemoveTag(record.id, tag.id)}
             className='text-muted-foreground hover:text-foreground'
           >
             <X className='h-3 w-3' />
@@ -208,7 +127,7 @@ export function TagsCell({
         listId={record.listId}
         currentTags={record.tags}
         availableTags={availableTags}
-        onAddTag={(tagId) => onAddTag(record.listId, tagId)}
+        onAddTag={(tagId) => onAddTag(record.id, tagId)}
       />
     </div>
   );
@@ -228,9 +147,10 @@ export function CampaignsCell({
   const campaigns: CampaignTooltipShape[] = Array.isArray(record?.campaigns)
     ? record.campaigns.map((c) => ({
         id: String(c?.id ?? ''),
-        orderId: String(c?.name ?? 'N/A'),
+        name: c?.name,
+        orderId: '',
         mailedDate: '',
-      }))
+      })).filter(c => c.id)
     : [];
 
   return (
@@ -265,8 +185,9 @@ const EditableField = ({
   className?: string;
   suffix?: string;
 }) => {
+  if (record.status !== 'active') return <span>{value}{suffix}</span>
   return editingRecord && editingRecord.id === record.id && editingRecord.field === field ? (
-    <Input
+    <Input aria-label={'Edit ' + field}
       value={editingRecord.value}
       onChange={(e) => setEditingRecord({ ...editingRecord, value: e.target.value })}
       onBlur={saveRecordFieldEdit}
@@ -278,12 +199,12 @@ const EditableField = ({
       className={className || "w-24 h-8"}
     />
   ) : (
-    <div
-      className="cursor-pointer hover:underline"
+    <button type="button" aria-label={'Edit ' + field + ' for ' + (record.firstName + ' ' + record.lastName).trim()}
+      className="cursor-pointer text-left hover:underline"
       onClick={() => onRecordFieldEdit(record.id, field, value)}
     >
-      {value}{suffix}
-    </div>
+      {value || '—'}{suffix}
+    </button>
   )
 }
 
@@ -371,28 +292,10 @@ export function EditableTextCell({
   ) => void;
   saveRecordFieldEdit: () => void;
 }) {
-  return editingRecord &&
-    editingRecord.id === record.id &&
-    editingRecord.field === field ? (
-    <Input
-      value={editingRecord.value}
-      onChange={(e) =>
-        setEditingRecord({ ...editingRecord, value: e.target.value })
-      }
-      onBlur={saveRecordFieldEdit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') saveRecordFieldEdit();
-        if (e.key === 'Escape') setEditingRecord(null);
-      }}
-      autoFocus
-      className='w-full h-8'
-    />
-  ) : (
-    <div
-      className='cursor-pointer hover:underline'
-      onClick={() => onRecordFieldEdit(record.id, field, value)}
-    >
-      {value || 'N/A'}
-    </div>
-  );
+  return (
+    <EditableField record={record} field={field} value={value}
+      editingRecord={editingRecord} setEditingRecord={setEditingRecord}
+      saveRecordFieldEdit={saveRecordFieldEdit} onRecordFieldEdit={onRecordFieldEdit}
+      className="w-full h-8" />
+  )
 }

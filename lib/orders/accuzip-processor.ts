@@ -13,6 +13,7 @@ export interface AccuzipRecord {
   last_name: string
   email: string
   phone: string
+  company?: string
 }
 
 export interface RecordVerdict {
@@ -30,6 +31,7 @@ export interface RecordVerdict {
 
 export interface ValidatedRecord extends AccuzipRecord {
   is_deliverable: boolean
+  was_standardized: boolean
   standardized_address: {
     address_line_1: string
     address_line_2: string
@@ -57,6 +59,7 @@ export function buildValidationResults(
     return {
       ...record,
       is_deliverable: verdict.valid,
+      was_standardized: Boolean(std),
       standardized_address: std
         ? {
             address_line_1: std.line1,
@@ -84,4 +87,17 @@ export function buildValidationResults(
     deliverableCount,
     undeliverableCount: validatedRecords.length - deliverableCount,
   }
+}
+
+// Provider outages, duplicate verdicts and incomplete responses must never produce a partial order.
+export function assembleBatch(records: AccuzipRecord[], verdicts: (RecordVerdict & { recordId: string })[]) {
+  const byId = new Map(verdicts.map(v => [v.recordId, v]))
+  if (verdicts.length !== records.length || byId.size !== records.length ||
+      new Set(records.map(r => r.id)).size !== records.length) throw new Error('Ambiguous validation results')
+  return buildValidationResults(records, record => {
+    const verdict = byId.get(record.id)
+    if (!verdict) throw new Error('Missing validation result')
+    if (!verdict.valid && !verdict.errors?.length) return { valid: false, errors: ['Address rejected'] }
+    return verdict
+  })
 }

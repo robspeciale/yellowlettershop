@@ -1,10 +1,9 @@
+import type { UICampaign } from '@/lib/mailing-lists-utils/types'
 import React from 'react';
-import { Checkbox } from '@/components/ui/checkbox';
 import { ChevronUp, ChevronDown } from 'lucide-react';
 import type { ColumnDef } from '../customizable-table/CustomizableTable';
 import type { MailingRecordUI } from '@/types/mailing-records';
 import {
-  SelectCell,
   ActionsCell,
   TagsCell,
   CampaignsCell,
@@ -14,13 +13,8 @@ import {
 import { formatDate } from '@/lib/utils';
 
 export interface RecordColumnsProps {
-  selectedRecords: string[]
-  onCheckboxToggle: (id: string) => void
-  selectAll: boolean | 'indeterminate'
-  onSelectAllChange: (checked: boolean | 'indeterminate') => void
   sortBy: { column: string; direction: 'asc' | 'desc' }
   onSort: (column: string) => void
-  onDelete: (id: string) => void
   onAddTag: (recordId: string, tagId: string) => void
   onRemoveTag: (recordId: string, tagId: string) => void
   onUpdateStatus: (id: string, status: 'active' | 'doNotContact' | 'returnedMail') => void
@@ -29,19 +23,14 @@ export interface RecordColumnsProps {
   saveRecordFieldEdit: () => void
   setEditingRecord: (value: { id: string; field: string; value: string } | null) => void
   availableTags: { id: string; name: string }[]
-  onOpenCampaignModal: (campaigns: unknown[], title: string) => void
+  onOpenCampaignModal: (campaigns: UICampaign[], title: string) => void
   nameFormat: 'lastFirst' | 'firstLast'
   getNumericId: (recordId: string) => string
 }
 
 export function createRecordColumns({
-  selectedRecords,
-  onCheckboxToggle,
-  selectAll,
-  onSelectAllChange,
   sortBy,
   onSort,
-  onDelete,
   onAddTag,
   onRemoveTag,
   onUpdateStatus,
@@ -55,23 +44,6 @@ export function createRecordColumns({
   getNumericId,
 }: RecordColumnsProps): ColumnDef<MailingRecordUI>[] {
   return [
-    {
-      id: 'select',
-      header: React.createElement(Checkbox, {
-        checked: selectAll,
-        onCheckedChange: onSelectAllChange,
-        'aria-label': 'Select all',
-      }),
-      cell: (record) =>
-        React.createElement(SelectCell, {
-          record,
-          selectedRecords,
-          onCheckboxToggle,
-        }),
-      enableSorting: false,
-      minWidth: 50,
-      maxWidth: 70,
-    },
     {
       id: 'rowNumber',
       header: 'Row',
@@ -88,10 +60,9 @@ export function createRecordColumns({
         React.createElement(ActionsCell, {
           record,
           onUpdateStatus,
-          onDelete,
         }),
       enableSorting: false,
-      minWidth: 220,
+      minWidth: 176,
     },
     {
       id: 'tags',
@@ -109,7 +80,7 @@ export function createRecordColumns({
     },
     {
       id: 'campaigns',
-      header: 'Campaign Usage',
+      header: 'Campaigns',
       cell: (record) =>
         React.createElement(CampaignsCell, {
           record,

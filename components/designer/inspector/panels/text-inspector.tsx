@@ -1,7 +1,8 @@
 "use client"
 
 import { AlignCenter, AlignLeft, AlignRight, Type } from "lucide-react"
-import { Input } from "@/components/ui/input"
+import { useId } from "react"
+import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { InspectorSection } from "@/components/designer/inspector/inspector-section"
 import { FontSizeField } from "@/components/designer/inspector/fields/font-size-field"
@@ -23,14 +24,17 @@ export function TextInspector({
   fonts: DesignerFont[]
   onUpdate: (updates: Partial<TextDesignElement>) => void
 }) {
+  const textId = useId()
   const isBold = element.fontWeight === "bold" || (typeof element.fontWeight === "number" && element.fontWeight >= 600)
   return (
     <>
       <InspectorSection title="Typography" icon={Type}>
         <div className="space-y-1">
-          <Label className={labelClass}>Text</Label>
-          <Input
-            className="h-10 border-input bg-background text-foreground placeholder:text-muted-foreground focus-visible:ring-yellow-400"
+          <Label htmlFor={textId} className={labelClass}>Text</Label>
+          <Textarea
+            id={textId}
+            rows={3}
+            className="border-input bg-background text-foreground placeholder:text-muted-foreground focus-visible:ring-yellow-400"
             value={element.content}
             onChange={(event) => onUpdate({ content: event.target.value })}
           />

@@ -3,6 +3,7 @@
  * Provides optimized functions for tag-based database operations
  */
 
+import { blockListChange } from '@/lib/mailing-lists/list-recovery'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 export interface TagUsageStats {
@@ -89,7 +90,7 @@ export async function searchRecordsByTags(
     throw new Error('Failed to search records by tags')
   }
 
-  return (data || []).map((record: any) => ({
+  return (data || []).map((record: Omit<TaggedRecord, 'tags'> & { tags: string | string[] | null }) => ({
     ...record,
     tags: record.tags ? (Array.isArray(record.tags) ? record.tags : JSON.parse(record.tags)) : []
   }))
@@ -119,103 +120,18 @@ export async function getUntaggedRecords(
   return data || []
 }
 
-/**
- * Bulk add tags to records
- */
-export async function bulkAddTags(
+// The baseline has list tags only. Do not mutate recipients through an unverified tag store.
+export const bulkAddTags: (
   recordIds: string[],
   tagsToAdd: string[],
   userId: string
-): Promise<{ success: boolean; updatedCount: number }> {
-  const supabase = await createSupabaseServerClient()
-  
-  // Get current records with their tags
-  const { data: records, error: fetchError } = await supabase
-    .from('mailing_list_records')
-    .select('id, tags')
-    .in('id', recordIds)
-    .eq('user_id', userId)
+) => Promise<{ success: boolean; updatedCount: number }> = blockListChange
 
-  if (fetchError) {
-    throw new Error('Failed to fetch records for tag update')
-  }
-
-  if (!records || records.length === 0) {
-    return { success: true, updatedCount: 0 }
-  }
-
-  // Prepare updates
-  const updates = records.map(record => {
-    const currentTags = record.tags ? (Array.isArray(record.tags) ? record.tags : []) : []
-    const newTags = [...new Set([...currentTags, ...tagsToAdd])] // Remove duplicates
-    
-    return {
-      id: record.id,
-      tags: newTags,
-      updated_at: new Date().toISOString()
-    }
-  })
-
-  // Perform bulk update
-  const { error: updateError } = await supabase
-    .from('mailing_list_records')
-    .upsert(updates, { onConflict: 'id' })
-
-  if (updateError) {
-    throw new Error('Failed to update record tags')
-  }
-
-  return { success: true, updatedCount: updates.length }
-}
-
-/**
- * Bulk remove tags from records
- */
-export async function bulkRemoveTags(
+export const bulkRemoveTags: (
   recordIds: string[],
   tagsToRemove: string[],
   userId: string
-): Promise<{ success: boolean; updatedCount: number }> {
-  const supabase = await createSupabaseServerClient()
-  
-  // Get current records with their tags
-  const { data: records, error: fetchError } = await supabase
-    .from('mailing_list_records')
-    .select('id, tags')
-    .in('id', recordIds)
-    .eq('user_id', userId)
-
-  if (fetchError) {
-    throw new Error('Failed to fetch records for tag removal')
-  }
-
-  if (!records || records.length === 0) {
-    return { success: true, updatedCount: 0 }
-  }
-
-  // Prepare updates
-  const updates = records.map(record => {
-    const currentTags = record.tags ? (Array.isArray(record.tags) ? record.tags : []) : []
-    const newTags = currentTags.filter(tag => !tagsToRemove.includes(tag))
-    
-    return {
-      id: record.id,
-      tags: newTags,
-      updated_at: new Date().toISOString()
-    }
-  })
-
-  // Perform bulk update
-  const { error: updateError } = await supabase
-    .from('mailing_list_records')
-    .upsert(updates, { onConflict: 'id' })
-
-  if (updateError) {
-    throw new Error('Failed to remove record tags')
-  }
-
-  return { success: true, updatedCount: updates.length }
-}
+) => Promise<{ success: boolean; updatedCount: number }> = blockListChange
 
 /**
  * Get records by specific tag with pagination
@@ -318,69 +234,7 @@ export async function getTagSuggestions(
   return Array.from(allTags).slice(0, limit)
 }
 
-/**
- * Optimize tag storage by cleaning up unused tags
- */
-export async function cleanupUnusedTags(userId: string): Promise<{
+export const cleanupUnusedTags: (userId: string) => Promise<{
   removedTags: string[]
   affectedRecords: number
-}> {
-  const supabase = await createSupabaseServerClient()
-  
-  // Get all records with tags
-  const { data: records, error } = await supabase
-    .from('mailing_list_records')
-    .select('id, tags')
-    .eq('user_id', userId)
-    .not('tags', 'is', null)
-
-  if (error) {
-    throw new Error('Failed to fetch records for cleanup')
-  }
-
-  if (!records || records.length === 0) {
-    return { removedTags: [], affectedRecords: 0 }
-  }
-
-  // Find empty or invalid tags
-  const updates: Array<{ id: string; tags: string[] }> = []
-  const removedTags = new Set<string>()
-
-  records.forEach(record => {
-    if (record.tags && Array.isArray(record.tags)) {
-      const cleanTags = record.tags.filter(tag => {
-        if (!tag || typeof tag !== 'string' || tag.trim() === '') {
-          removedTags.add(tag)
-          return false
-        }
-        return true
-      })
-
-      if (cleanTags.length !== record.tags.length) {
-        updates.push({
-          id: record.id,
-          tags: cleanTags
-        })
-      }
-    }
-  })
-
-  // Apply updates if any
-  if (updates.length > 0) {
-    const { error: updateError } = await supabase
-      .from('mailing_list_records')
-      .upsert(updates.map(update => ({
-        ...update,
-        updated_at: new Date().toISOString()
-      })), { onConflict: 'id' })
-
-    if (updateError) {
-      throw new Error('Failed to cleanup tags')
-    }
-  }
-
-  return {
-    removedTags: Array.from(removedTags),
-    affectedRecords: updates.length
-  }
-}
+}> = blockListChange

@@ -1,13 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { withAdmin } from '@/lib/admin/require-admin';
-import { getAnalyticsMetrics, getTopCustomers } from '@/lib/admin/analytics-service';
-import type { AdminUser } from '@/lib/admin/types';
+import { NextResponse } from 'next/server'
+import { invalidRead, withStaffHistory } from '@/lib/admin/history-access'
+import { dashboardQuery } from '@/lib/admin/dashboard-contract'
+import { getDashboard } from '@/lib/admin/analytics-service'
 
-export const GET = withAdmin(async (request: NextRequest, admin: AdminUser) => {
-  const [metrics, topCustomers] = await Promise.all([
-    getAnalyticsMetrics(),
-    getTopCustomers(10),
-  ]);
-
-  return NextResponse.json({ data: { metrics, topCustomers } });
-});
+export const GET = withStaffHistory(async (_request,url)=>{
+  const params=Object.fromEntries(url.searchParams)
+  const query=dashboardQuery.safeParse(params)
+  if (!query.success || url.searchParams.size!==Object.keys(params).length) return invalidRead()
+  return NextResponse.json(await getDashboard(query.data))
+})

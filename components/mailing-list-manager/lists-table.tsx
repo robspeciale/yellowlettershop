@@ -1,384 +1,191 @@
 "use client"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import type { UIMailingList as ListRow, UICampaign } from "@/lib/mailing-lists-utils/types"
 import { Badge } from "@/components/ui/badge"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { Edit, Trash, X, ChevronUp, ChevronDown, Upload, UserX, RotateCcw } from "lucide-react"
-import { TagsDropdown } from "./tags-dropdown"
+import { Pencil, ChevronUp, ChevronDown, History } from "lucide-react"
 import { CampaignUsageTooltip } from "./campaign-usage-tooltip"
 import { CustomizableTable, type ColumnDef } from "./customizable-table"
 import { formatDate } from "@/lib/utils"
-import { useLocalStorage } from "@/hooks/use-local-storage"
+import { listTime } from "@/lib/mailing-lists-utils/dates"
 import { useMemo } from "react"
-
-interface ListRow {
-  id: string
-  name: string
-  recordCount: number
-  createdAt: string
-  createdBy?: string
-  modifiedDate?: string
-  modifiedBy?: string
-  tags: { id: string; name: string }[]
-  campaigns: { id: string; orderId: string; mailedDate: string }[]
-}
 
 interface ListsTableProps {
   lists: ListRow[]
-  selectedRecords: string[]
-  onCheckboxToggle: (id: string, checked: boolean) => void
-  selectAll: boolean
-  onSelectAllChange: (checked: boolean | "indeterminate") => void
+  offset?: number
   sortBy: { column: string; direction: "asc" | "desc" }
   onSort: (column: string) => void
-  onEdit: (id: string) => void
   onViewRecords: (id: string) => void
-  onDelete: (id: string) => void
   onNameEdit: (id: string, name: string) => void
-  onAddTag: (listId: string, tagId: string) => void
-  onRemoveTag: (listId: string, tagId: string) => void
-  availableTags: { id: string; name: string }[]
-  editingName: { id: string; value: string } | null
-  saveNameEdit: () => void
-  setEditingName: (value: { id: string; value: string } | null) => void
-  onOpenCampaignModal: (campaigns: any[], title: string) => void
-  onOpenCSVImport: (id: string) => void
-  onOpenDeduplication: (id: string) => void
+  onOpenCampaignModal: (campaigns: UICampaign[], title: string) => void
   onOpenVersionHistory: (id: string) => void
 }
 
 export const ListsTable = ({
   lists,
+  offset = 0,
   sortBy,
   onSort,
-  onEdit,
   onViewRecords,
-  onDelete,
   onNameEdit,
-  onAddTag,
-  onRemoveTag,
-  availableTags,
-  editingName,
-  saveNameEdit,
-  setEditingName,
   onOpenCampaignModal,
-  selectedRecords,
-  onCheckboxToggle,
-  selectAll,
-  onSelectAllChange,
-  onOpenCSVImport,
-  onOpenDeduplication,
   onOpenVersionHistory,
 }: ListsTableProps) => {
-  // State for name format preference
-  const [nameFormat, setNameFormat] = useLocalStorage<"lastFirst" | "firstLast">(
-    "table-name-format-mailing-lists",
-    "lastFirst",
-  )
-
-  // Handle name format change from the CustomizableTable
-  const handleNameFormatChange = (format: "lastFirst" | "firstLast") => {
-    setNameFormat(format)
-  }
-
-  // Define columns
   const columns = useMemo<ColumnDef<ListRow>[]>(
-    () => [
-      {
-        id: "select",
-        header: <Checkbox checked={selectAll} onCheckedChange={onSelectAllChange} aria-label="Select all" />,
-        cell: (list) => (
-          <Checkbox
-            checked={selectedRecords.includes(list.id)}
-            onCheckedChange={(checked) => onCheckboxToggle(list.id, !!checked)}
-            aria-label={`Select ${list.name}`}
-          />
-        ),
-        enableSorting: false,
-        minWidth: 50,
-        maxWidth: 70,
-      },
-      {
-        id: "rowNumber",
-        header: "Row",
-                cell: (list, index) => (index !== undefined ? index + 1 : ""),
-        enableSorting: false,
-        minWidth: 60,
-        maxWidth: 60,
-        hidden: true, // Hidden by default but can be toggled
-      },
-      {
-        id: "actions",
-        header: "Actions",
-        cell: (list) => (
-          <div className="flex items-center gap-2 flex-wrap">
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="outline" size="sm" onClick={() => onEdit(list.id)}>
-                    <Edit className="h-4 w-4" />
-                    <span className="sr-only">Edit</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Edit List</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="outline" size="sm" onClick={() => onDelete(list.id)}>
-                    <Trash className="h-4 w-4" />
-                    <span className="sr-only">Delete</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Delete List</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-
-
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="outline" size="sm" onClick={() => onOpenDeduplication(list.id)}>
-                    <UserX className="h-4 w-4" />
-                    <span className="sr-only">Deduplicate</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Deduplicate</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="outline" size="sm" onClick={() => onOpenVersionHistory(list.id)}>
-                    <RotateCcw className="h-4 w-4" />
-                    <span className="sr-only">Version History</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Version History</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          </div>
-        ),
-        enableSorting: false,
-        minWidth: 240,
-      },
-      {
-        id: "tags",
-        header: "Tags",
-        cell: (list) => (
-          <div className="flex flex-wrap gap-1 items-center">
-            {list.tags.map((tag: any) => (
-              <Badge key={tag.id} variant="outline" className="flex items-center gap-1">
-                {tag.name}
-                <button
-                  onClick={() => onRemoveTag(list.id, tag.id)}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </Badge>
-            ))}
-            <TagsDropdown
-              listId={list.id}
-              currentTags={list.tags}
-              availableTags={availableTags}
-              onAddTag={(tagId) => onAddTag(list.id, tagId)}
-            />
-          </div>
-        ),
-        enableSorting: false,
-        minWidth: 200,
-        maxWidth: 250, // Add a maximum width constraint
-      },
-      {
-        id: "campaigns",
-        header: "Campaign Usage",
-        cell: (list) => (
-          <div className="flex items-center">
-            <CampaignUsageTooltip
-              campaigns={list.campaigns}
-              onOpenModal={(campaigns, title) => onOpenCampaignModal(campaigns, `Campaign Usage: ${list.name}`)}
-              title={`Campaign Usage: ${list.name}`}
-              isList={true}
-              recordCount={list.recordCount}
-            />
-          </div>
-        ),
-        enableSorting: false,
-        minWidth: 150,
-      },
-      {
-        id: "id",
-        header: (
-          <div className="flex items-center cursor-pointer" onClick={() => onSort("id")}>
-            ID
-            {sortBy.column === "id" &&
-              (sortBy.direction === "asc" ? (
-                <ChevronUp className="ml-1 h-4 w-4" />
-              ) : (
-                <ChevronDown className="ml-1 h-4 w-4" />
-              ))}
-          </div>
-        ),
-        cell: (list) => list.id,
-        enableSorting: true,
-        minWidth: 80,
-        maxWidth: 100,
-        hidden: true, // Hidden by default but can be toggled
-      },
-      {
-        id: "name",
-        header: (
-          <div className="flex items-center cursor-pointer" onClick={() => onSort("name")}>
-            List Name
-            {sortBy.column === "name" &&
-              (sortBy.direction === "asc" ? (
-                <ChevronUp className="ml-1 h-4 w-4" />
-              ) : (
-                <ChevronDown className="ml-1 h-4 w-4" />
-              ))}
-          </div>
-        ),
-        cell: (list) =>
-          editingName && editingName.id === list.id ? (
-            <Input
-              value={editingName.value}
-              onChange={(e) => setEditingName({ ...editingName, value: e.target.value })}
-              onBlur={saveNameEdit}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") saveNameEdit()
-                if (e.key === "Escape") setEditingName(null)
-              }}
-              autoFocus
-              className="max-w-[200px]"
-            />
-          ) : (
-            <div className="cursor-pointer hover:underline" onClick={() => onViewRecords(list.id)} onDoubleClick={() => onNameEdit(list.id, list.name)}>
-              {list.name}
+    () => {
+      const heading = (column: string, label: string) => {
+        const active = sortBy.column === column
+        const Icon = sortBy.direction === 'asc' ? ChevronUp : ChevronDown
+        const direction = active && sortBy.direction === 'asc' ? 'descending' : 'ascending'
+        return (
+          <button type="button" className="flex items-center rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={'Sort by ' + label + ', ' + direction} onClick={() => onSort(column)}>
+            {label}
+            {active && <Icon aria-hidden className="ml-1 h-4 w-4" />}
+          </button>
+        )
+      }
+      return [
+        {
+          id: "rowNumber",
+          header: "Row",
+          cell: (list, index) => (index !== undefined ? index + 1 : ""),
+          enableSorting: false,
+          minWidth: 60,
+          maxWidth: 60,
+          hidden: true, // Hidden by default but can be toggled
+        },
+        {
+          id: "actions",
+          header: "Actions",
+          cell: (list) => (
+            <div className="flex items-center gap-2 flex-wrap">
+              <button type="button" className="w-full break-words whitespace-normal text-left text-sm font-medium underline xl:hidden"
+                onClick={() => onViewRecords(list.id)} aria-label={`View records in ${list.name}`}>
+                {list.name}
+              </button>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button type="button" variant="outline" size="sm" aria-label={`Rename ${list.name}`}
+                      onClick={() => onNameEdit(list.id, list.name)}>
+                      <Pencil className="mr-1 h-4 w-4" />Rename
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Rename this list</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button type="button" variant="outline" size="sm" aria-label={`Version history for ${list.name}`}
+                      onClick={() => onOpenVersionHistory(list.id)}>
+                      <History className="mr-1 h-4 w-4" />History
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>View recorded counts</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
             </div>
           ),
-        enableSorting: true,
-        minWidth: 200,
-        maxWidth: 250, // Add a maximum width constraint
-        autoSize: true,
-      },
-      {
-        id: "recordCount",
-        header: (
-          <div className="flex items-center cursor-pointer" onClick={() => onSort("recordCount")}>
-            Record Count
-            {sortBy.column === "recordCount" &&
-              (sortBy.direction === "asc" ? (
-                <ChevronUp className="ml-1 h-4 w-4" />
-              ) : (
-                <ChevronDown className="ml-1 h-4 w-4" />
+          enableSorting: false,
+          minWidth: 240,
+        },
+        {
+          id: "tags",
+          header: "Tags",
+          cell: (list) => (
+            <div className="flex flex-wrap gap-1 items-center">
+              {list.tags.map(tag => (
+                <Badge key={tag.id} variant="outline">{tag.name}</Badge>
               ))}
-          </div>
-        ),
-        cell: (list) => list.recordCount.toLocaleString(),
-        enableSorting: true,
-        minWidth: 120,
-      },
-      {
-        id: "createdAt",
-        header: (
-          <div className="flex items-center cursor-pointer" onClick={() => onSort("createdAt")}>
-            Created Date
-            {sortBy.column === "createdAt" &&
-              (sortBy.direction === "asc" ? (
-                <ChevronUp className="ml-1 h-4 w-4" />
-              ) : (
-                <ChevronDown className="ml-1 h-4 w-4" />
-              ))}
-          </div>
-        ),
-        cell: (list) => formatDate(list.createdAt),
-        enableSorting: true,
-        minWidth: 150,
-      },
-      {
-        id: "createdBy",
-        header: (
-          <div className="flex items-center cursor-pointer" onClick={() => onSort("createdBy")}>
-            Created By
-            {sortBy.column === "createdBy" &&
-              (sortBy.direction === "asc" ? (
-                <ChevronUp className="ml-1 h-4 w-4" />
-              ) : (
-                <ChevronDown className="ml-1 h-4 w-4" />
-              ))}
-          </div>
-        ),
-        cell: (list) => list.createdBy || "System",
-        enableSorting: true,
-        minWidth: 150,
-      },
-      {
-        id: "modifiedDate",
-        header: (
-          <div className="flex items-center cursor-pointer" onClick={() => onSort("modifiedDate")}>
-            Modified Date
-            {sortBy.column === "modifiedDate" &&
-              (sortBy.direction === "asc" ? (
-                <ChevronUp className="ml-1 h-4 w-4" />
-              ) : (
-                <ChevronDown className="ml-1 h-4 w-4" />
-              ))}
-          </div>
-        ),
-        cell: (list) => (list.modifiedDate ? formatDate(list.modifiedDate) : "Never"),
-        enableSorting: true,
-        minWidth: 150,
-      },
-      {
-        id: "modifiedBy",
-        header: (
-          <div className="flex items-center cursor-pointer" onClick={() => onSort("modifiedBy")}>
-            Modified By
-            {sortBy.column === "modifiedBy" &&
-              (sortBy.direction === "asc" ? (
-                <ChevronUp className="ml-1 h-4 w-4" />
-              ) : (
-                <ChevronDown className="ml-1 h-4 w-4" />
-              ))}
-          </div>
-        ),
-        cell: (list) => list.modifiedBy || "N/A",
-        enableSorting: true,
-        minWidth: 150,
-      },
-    ],
+            </div>
+          ),
+          enableSorting: false,
+          minWidth: 200,
+          maxWidth: 250, // Add a maximum width constraint
+        },
+        {
+          id: "campaigns",
+          header: "Campaigns",
+          cell: (list) => (
+            <div className="flex items-center">
+              <CampaignUsageTooltip
+                campaigns={list.campaigns}
+                onOpenModal={(campaigns) => onOpenCampaignModal(campaigns, `Campaign Usage: ${list.name}`)}
+                title={`Campaign Usage: ${list.name}`}
+                isList={true}
+                recordCount={list.recordCount}
+              />
+            </div>
+          ),
+          enableSorting: false,
+          minWidth: 150,
+        },
+        {
+          id: "id",
+          header: heading("id", "ID"),
+          cell: (list) => list.id,
+          enableSorting: true,
+          minWidth: 80,
+          maxWidth: 100,
+          hidden: true, // Hidden by default but can be toggled
+        },
+        {
+          id: "name",
+          header: heading("name", "List Name"),
+          cell: (list) => (
+            <button type="button" className="text-left hover:underline" onClick={() => onViewRecords(list.id)}>
+              {list.name}
+            </button>
+          ),
+          enableSorting: true,
+          minWidth: 200,
+          maxWidth: 250, // Add a maximum width constraint
+          autoSize: true,
+        },
+        {
+          id: "recordCount",
+          header: heading("recordCount", "Records"),
+          cell: (list) => list.recordCount.toLocaleString(),
+          enableSorting: true,
+          minWidth: 120,
+        },
+        {
+          id: "createdAt",
+          header: heading("createdAt", "Created Date"),
+          cell: (list) => listTime(list.createdAt) === null ? "Unknown" : formatDate(list.createdAt),
+          enableSorting: true,
+          minWidth: 150,
+        },
+        {
+          id: "createdBy",
+          header: "Created By",
+          cell: (list) => list.createdBy || "Unknown",
+          enableSorting: false,
+          minWidth: 150,
+        },
+        {
+          id: "modifiedDate",
+          header: heading("modifiedDate", "Modified Date"),
+          cell: (list) => listTime(list.modifiedDate) === null ? "Unknown" : formatDate(list.modifiedDate!),
+          enableSorting: true,
+          minWidth: 150,
+        },
+        {
+          id: "modifiedBy",
+          header: "Modified By",
+          cell: (list) => list.modifiedBy || "Unknown",
+          enableSorting: false,
+          hidden: true,
+          minWidth: 150,
+        },
+      ]
+    },
     [
-      selectAll,
-      onSelectAllChange,
-      selectedRecords,
-      onCheckboxToggle,
       sortBy,
       onSort,
-      onEdit,
-      onDelete,
-      editingName,
-      setEditingName,
-      saveNameEdit,
+      onViewRecords,
       onNameEdit,
-      availableTags,
-      onAddTag,
-      onRemoveTag,
       onOpenCampaignModal,
-      onOpenCSVImport,
-      onOpenDeduplication,
       onOpenVersionHistory,
     ],
   )
@@ -395,9 +202,7 @@ export const ListsTable = ({
             <td
               key={`${list.id}-${column.id}`}
               className={`py-3 overflow-hidden text-ellipsis whitespace-nowrap ${
-                column.id === "select"
-                  ? "sticky bg-white dark:bg-gray-950 z-10 px-4"
-                  : column.id === "actions"
+                column.id === "actions"
                     ? "sticky bg-white dark:bg-gray-950 z-10 px-2 border-r border-gray-200 dark:border-gray-700"
                     : "px-4"
               }`}
@@ -411,20 +216,15 @@ export const ListsTable = ({
                         ? "240px"
                         : `${columnStates[column.id]?.width || column.minWidth || 150}px`,
                 minWidth: column.minWidth || "auto",
-                left:
-                  column.id === "select"
-                    ? 0
-                    : column.id === "actions"
-                      ? columnStates["select"]?.width || 70
-                      : undefined,
+                left: column.id === "actions" ? 0 : undefined,
                 boxShadow:
-                  column.id === "select" || column.id === "actions" ? "4px 0 6px -2px rgba(0, 0, 0, 0.1)" : undefined,
+                  column.id === "actions" ? "4px 0 6px -2px rgba(0, 0, 0, 0.1)" : undefined,
                 whiteSpace: "nowrap", // Add this line
                 overflow: "hidden", // Add this line
                 textOverflow: "ellipsis", // Add this line
               }}
             >
-              {column.cell ? column.cell(list, index) : null}
+              {column.cell ? column.cell(list, offset + index) : null}
             </td>
           ))}
         </tr>

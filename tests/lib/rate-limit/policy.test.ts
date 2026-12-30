@@ -41,6 +41,18 @@ describe('evaluateRateLimit', () => {
     assert.equal(r.remaining, 100)
   })
 
+  it('rejects invalid or unrepresentable limits and positive counts', () => {
+    for (const value of [NaN, Infinity, 0.5, 2 ** 31, '4', false, undefined, null]) {
+      for (const mode of ['open', 'closed'] as const) {
+        assert.deepEqual(evaluateRateLimit(value as number, 20, mode), { allowed: false, remaining: 0 })
+        assert.deepEqual(evaluateRateLimit(1, value as number, mode), { allowed: false, remaining: 0 })
+      }
+    }
+    for (const limit of [-1, 0]) {
+      assert.deepEqual(evaluateRateLimit(0, limit, 'open'), { allowed: false, remaining: 0 })
+    }
+  })
+
   it('fails closed when explicitly asked', () => {
     const r = evaluateRateLimit(-1, 100, 'closed')
     assert.equal(r.allowed, false)

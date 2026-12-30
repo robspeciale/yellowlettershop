@@ -1,89 +1,36 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { createJob, getJob, getUserJobs, cancelJob } from '@/lib/jobs/job-queue'
+import type { NextRequest } from 'next/server'
+import { z } from 'zod'
+import { withAuth } from '@/lib/auth/middleware'
+import { privateListResponse } from '@/lib/mailing-lists/paused-routes'
+import { getUserJobs, JobAccessEnded } from '@/lib/jobs/job-queue'
+import { isJobType } from '@/lib/jobs/job-mappers'
+import { deferredJob } from '@/lib/jobs/deferred-jobs'
 
-export async function POST(request: NextRequest) {
+const submission = z.object({ type: z.string().refine(isJobType) })
+
+const reject = withAuth(async request => {
+  const parsed = submission.safeParse(await request.json().catch(() => null))
+  if (!parsed.success) return privateListResponse({ error: 'A valid job type is required.' }, 400)
+  return privateListResponse(deferredJob(parsed.data.type), 503)
+})
+
+const history = withAuth(async (request, { userId }) => {
   try {
-    const body = await request.json()
-    const { type, data } = body
-
-    if (!type) {
-      return NextResponse.json(
-        { error: 'Job type is required' },
-        { status: 400 }
-      )
-    }
-
-    const supabase = await createSupabaseServerClient()
-    
-    // Get the current user
-    const { data: { user }, error: userError } = await supabase.auth.getUser()
-    if (userError || !user) {
-      return NextResponse.json(
-        { error: 'User not authenticated' },
-        { status: 401 }
-      )
-    }
-
-    // Create the background job
-    const job = await createJob(type, data, user.id)
-    
-    return NextResponse.json({ 
-      success: true, 
-      job: {
-        id: job.id,
-        type: job.type,
-        status: job.status,
-        progress: job.progress,
-        createdAt: job.createdAt
-      }
-    })
-
+    const jobs = await getUserJobs({ request, owner: userId })
+    return privateListResponse({ jobs }, 200)
   } catch (error) {
-    console.error('Job creation error:', error)
-    return NextResponse.json(
-      { error: 'Failed to create job' },
-      { status: 500 }
-    )
+    if (error instanceof JobAccessEnded) return privateListResponse({ error: 'Authentication required' }, 401)
+    return privateListResponse({ error: 'Job history unavailable.' }, 503)
+  }
+})
+
+function endpoint(handler: typeof history) {
+  return async (request: NextRequest) => {
+    const response = await handler(request, undefined)
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
   }
 }
 
-export async function GET(request: NextRequest) {
-  try {
-    const supabase = await createSupabaseServerClient()
-    
-    // Get the current user
-    const { data: { user }, error: userError } = await supabase.auth.getUser()
-    if (userError || !user) {
-      return NextResponse.json(
-        { error: 'User not authenticated' },
-        { status: 401 }
-      )
-    }
-
-    // Get all jobs for the user
-    const jobs = await getUserJobs(user.id)
-    
-    return NextResponse.json({ 
-      success: true, 
-      jobs: jobs.map(job => ({
-        id: job.id,
-        type: job.type,
-        status: job.status,
-        progress: job.progress,
-        createdAt: job.createdAt,
-        startedAt: job.startedAt,
-        completedAt: job.completedAt,
-        error: job.error,
-        metadata: job.metadata
-      }))
-    })
-
-  } catch (error) {
-    console.error('Job listing error:', error)
-    return NextResponse.json(
-      { error: 'Failed to get jobs' },
-      { status: 500 }
-    )
-  }
-}
+export const POST = endpoint(reject)
+export const GET = endpoint(history)

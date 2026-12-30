@@ -1,6 +1,6 @@
 import { describe, it } from 'mocha'
 import { strict as assert } from 'assert'
-import { calculatePricing } from '../../../lib/orders/pricing'
+import { calculatePricing, UnavailableFormatError } from '../../../lib/orders/pricing'
 
 // Rates are CENTS per piece: postcard_4x6 print = 45 ($0.45), Forever stamp =
 // 73 ($0.73). The previous expectations here pinned a units bug (divide by
@@ -8,6 +8,13 @@ import { calculatePricing } from '../../../lib/orders/pricing'
 // rejected outright for small orders (amount_too_small) and silently
 // undercharged large ones.
 describe('calculatePricing', () => {
+  it('never uses a 4×6 price for a missing or unknown mailing size', () => {
+    for (const serviceLevel of ['full_service', 'ship_processed'] as const) {
+      assert.throws(() => calculatePricing({ serviceLevel }, 1), UnavailableFormatError)
+      assert.throws(() => calculatePricing({ serviceLevel, mailPieceFormat: 'unknown' as never }, 1), UnavailableFormatError)
+    }
+  })
+
   it('calculates base postcard with no postage', () => {
     const result = calculatePricing(
       { serviceLevel: 'full_service', mailPieceFormat: 'postcard_4x6', paperStock: 'standard_14pt', finish: 'matte' },
@@ -51,18 +58,18 @@ describe('calculatePricing', () => {
     assert.equal(result.total, 450.00 - 22.50)
   })
 
-  it('falls back to first_class_forever when discounted rate requested under 200 records', () => {
-    const result = calculatePricing(
+  it('rejects ineligible postage instead of charging for a different stamp', () => {
+    assert.throws(() => calculatePricing(
       { serviceLevel: 'full_service', mailPieceFormat: 'postcard_4x6', paperStock: 'standard_14pt',
         finish: 'matte', includePostage: true, postageType: 'first_class_discounted' },
       100
-    )
-    assert.equal(result.postage, 73.00)       // fell back to the Forever rate
+    ), /postage/i)
   })
 
   it('charges the $25 flat fee for print-only file delivery', () => {
     // 100 records: below every volume-discount tier, so the fee is undiscounted.
     const result = calculatePricing({ serviceLevel: 'print_only' }, 100)
+    assert.equal(result.breakdown.printingDetails.baseCost, 0)
     assert.equal(result.printing, 25.00)
     assert.equal(result.total, 25.00)
   })

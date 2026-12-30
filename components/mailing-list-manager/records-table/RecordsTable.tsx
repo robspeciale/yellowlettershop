@@ -1,5 +1,7 @@
 'use client';
 
+import type { UICampaign } from '@/lib/mailing-lists-utils/types'
+
 import { useMemo, useEffect } from 'react';
 import { CustomizableTable } from '../customizable-table/CustomizableTable';
 import { useLocalStorage } from '@/hooks/use-local-storage';
@@ -13,13 +15,9 @@ import type {
 
 export interface RecordsTableProps {
   records: MailingRecordUI[];
-  selectedRecords: string[];
-  onCheckboxToggle: (id: string) => void;
-  selectAll: boolean;
-  onSelectAllChange: (checked: boolean | 'indeterminate') => void;
+  offset: number;
   sortBy: { column: string; direction: 'asc' | 'desc' };
   onSort: (column: string) => void;
-  onDelete: (id: string) => void;
   onAddTag: (listId: string, tagId: string) => void;
   onRemoveTag: (listId: string, tagId: string) => void;
   onUpdateStatus: (id: string, status: RecordStatus) => void;
@@ -28,18 +26,14 @@ export interface RecordsTableProps {
   saveRecordFieldEdit: () => void;
   setEditingRecord: (value: EditingRecord | null) => void;
   availableTags: TagOption[];
-  onOpenCampaignModal: (campaigns: unknown[], title: string) => void;
+  onOpenCampaignModal: (campaigns: UICampaign[], title: string) => void;
   onCreateCampaignList?: () => void;
 }
 export function RecordsTable({
   records,
-  selectedRecords,
-  onCheckboxToggle,
-  selectAll,
-  onSelectAllChange,
+  offset,
   sortBy,
   onSort,
-  onDelete,
   onAddTag,
   onRemoveTag,
   onUpdateStatus,
@@ -49,7 +43,6 @@ export function RecordsTable({
   setEditingRecord,
   availableTags,
   onOpenCampaignModal,
-  onCreateCampaignList,
 }: RecordsTableProps) {
   // Cleanup function to ensure any ResizeObserver is disconnected
   useEffect(() => {
@@ -61,7 +54,7 @@ export function RecordsTable({
   }, []);
 
   // State for name format preference
-  const [nameFormat, setNameFormat] = useLocalStorage<
+  const [nameFormat] = useLocalStorage<
     'lastFirst' | 'firstLast'
   >('table-name-format-mailing-records', 'lastFirst');
 
@@ -87,13 +80,8 @@ export function RecordsTable({
   const columns = useMemo(
     () =>
       createRecordColumns({
-        selectedRecords,
-        onCheckboxToggle,
-        selectAll,
-        onSelectAllChange,
         sortBy,
         onSort,
-        onDelete,
         onAddTag,
         onRemoveTag,
         onUpdateStatus,
@@ -107,14 +95,9 @@ export function RecordsTable({
         getNumericId,
       }),
     [
-      selectAll,
-      onSelectAllChange,
-      selectedRecords,
-      onCheckboxToggle,
       sortBy,
       onSort,
       onUpdateStatus,
-      onDelete,
       onRecordFieldEdit,
       editingRecord,
       saveRecordFieldEdit,
@@ -126,11 +109,6 @@ export function RecordsTable({
       nameFormat,
     ]
   );
-
-  // Handle name format change from the CustomizableTable
-  const handleNameFormatChange = (format: 'lastFirst' | 'firstLast') => {
-    setNameFormat(format);
-  };
 
   return (
     <>
@@ -170,10 +148,8 @@ export function RecordsTable({
                     key={cellKey}
                     data-column-id={column.id}
                     className={`py-3 overflow-hidden text-ellipsis whitespace-nowrap ${
-                      column.id === 'select'
-                        ? `sticky z-10 ${bgColor} px-4`
-                        : column.id === 'actions'
-                        ? `sticky z-10 ${bgColor} px-2 border-r border-gray-200 dark:border-gray-700`
+                      column.id === 'actions'
+                        ? `md:sticky z-10 ${bgColor} px-2 border-r border-gray-200 dark:border-gray-700`
                         : 'px-4'
                     }`}
                     style={{
@@ -183,7 +159,7 @@ export function RecordsTable({
                           : column.id === 'id'
                           ? '100px'
                           : column.id === 'actions'
-                          ? '220px'
+                          ? '176px'
                           : `${
                               columnStates[column.id]?.width ||
                               column.minWidth ||
@@ -195,16 +171,11 @@ export function RecordsTable({
                           : column.id === 'id'
                           ? '80px'
                           : column.id === 'actions'
-                          ? '220px'
+                          ? '176px'
                           : column.minWidth || 150,
-                      left:
-                        column.id === 'select'
-                          ? 0
-                          : column.id === 'actions'
-                          ? columnStates['select']?.width || 70
-                          : undefined,
+                      left: column.id === 'actions' ? 0 : undefined,
                       boxShadow:
-                        column.id === 'select' || column.id === 'actions'
+                        column.id === 'actions'
                           ? '4px 0 6px -2px rgba(0, 0, 0, 0.1)'
                           : undefined,
                       whiteSpace: 'nowrap',
@@ -212,7 +183,7 @@ export function RecordsTable({
                       textOverflow: 'ellipsis',
                     }}
                   >
-                    {column.cell ? column.cell(record, index) : null}
+                    {column.cell ? column.cell(record, offset + index) : null}
                   </td>
                 );
               })}

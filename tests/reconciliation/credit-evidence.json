@@ -1,0 +1,16 @@
+{
+  "evidence": "SIM-EVIDENCE-001",
+  "account": "SIM-A",
+  "currency": "USD",
+  "statement": "SIM-2027-01",
+  "receipt": "SIM-003",
+  "claim": "T2",
+  "credit": "SIM-CN-001",
+  "cents": -100,
+  "reason": "duplicate",
+  "status": "applied",
+  "originalStatement": "SIM-2026-12",
+  "originalClaim": "Y2",
+  "netStatementCents": 200,
+  "postingCount": 1
+}

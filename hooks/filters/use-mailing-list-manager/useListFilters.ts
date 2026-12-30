@@ -1,307 +1,132 @@
-'use client';
+'use client'
 
-import { useState, useCallback, useMemo } from 'react';
-import type { AdvancedSearchCriteria } from '@/lib/mailing-lists-utils/types';
-import { filterSortPaginateLists } from '@/lib/mailing-lists-utils';
-import type { MailingList, MailingListRecord } from '@/types/supabase';
-import { mapSupabaseRecords } from '@/lib/mappers/mailingListRecords';
-import type { SupabaseMailingListRecord } from '@/types/mailing-records';
-
-interface UseListFiltersProps {
-  lists: MailingList[];
-  records: MailingListRecord[];
-  viewMode: 'lists' | 'records';
-  totalRecords: number;
-}
-
-export type DateRangeFilter = 
-  | 'all-time'
-  | 'today'
-  | 'last-7-days'
-  | 'last-30-days'
-  | 'last-90-days'
-  | 'this-month'
-  | 'last-month'
-  | 'this-year';
-
-export type UsageFilter = 
-  | 'all'
-  | 'used'
-  | 'unused'
-  | 'recently-used';
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { AdvancedSearchCriteria } from '@/lib/mailing-lists-utils/types'
+import { filterSortPaginateLists } from '@/lib/mailing-lists-utils'
+import { filterProblem } from '@/lib/mailing-lists-utils/filters'
+import { creationWindow, listTime, type DateRangeFilter } from '@/lib/mailing-lists-utils/dates'
+import type { DirectoryList } from '@/lib/mailing-lists/manager-rows'
+export type { DateRangeFilter }
 
 export interface FilterState {
-  dateRange: DateRangeFilter;
-  tags: string[];
-  usage: UsageFilter;
+  dateRange: DateRangeFilter
+  tags: string[]
 }
 
-export function useListFilters({
-  lists,
-  records,
-  viewMode,
-  totalRecords,
-}: UseListFiltersProps) {
-  // Search and filtering state
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState({ column: 'name', direction: 'asc' as 'asc' | 'desc' });
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
-  const [quickFilter, setQuickFilter] = useState('all');
-  const [filterState, setFilterState] = useState<FilterState>({
-    dateRange: 'all-time',
-    tags: [],
-    usage: 'all',
-  });
-  const [advancedSearchOpen, setAdvancedSearchOpen] = useState(false);
-  const [advancedSearchCriteria, setAdvancedSearchCriteria] =
-    useState<AdvancedSearchCriteria>({
-      columnFilters: [],
-      tagFilter: { tags: [], matchType: 'any' },
-      mailingHistoryFilter: null,
-      recordCountFilter: null,
-      listFilter: null,
-      logicalOperator: 'AND',
-    });
+const emptyCriteria = (): AdvancedSearchCriteria => ({
+  columnFilters: [], tagFilter: { tags: [], matchType: 'any' }, listFilter: null,
+  mailingHistoryFilter: null, recordCountFilter: null, logicalOperator: 'AND',
+})
+const empty = { items: [], total: 0 }
+const itemsPerPage = 20
+type Sort = { column: string; direction: 'asc' | 'desc' }
 
-  // Pagination state
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage] = useState(20);
-
-  // Helper function to get date range for filtering
-  const getDateRangeFilter = useCallback((dateRange: DateRangeFilter): Date | null => {
-    const now = new Date();
-    switch (dateRange) {
-      case 'today':
-        return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      case 'last-7-days':
-        return new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      case 'last-30-days':
-        return new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-      case 'last-90-days':
-        return new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-      case 'this-month':
-        return new Date(now.getFullYear(), now.getMonth(), 1);
-      case 'last-month':
-        return new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      case 'this-year':
-        return new Date(now.getFullYear(), 0, 1);
-      default:
-        return null;
+function missingSelection(lists: DirectoryList[], criteria: AdvancedSearchCriteria) {
+  const selected = criteria.listFilter
+  if (selected?.length) {
+    const ids = new Set(lists.map(list => list.id))
+    if (selected.some(id => !ids.has(id))) return 'A selected list is unavailable. Clear that selection to continue.'
+  }
+  if (criteria.tagFilter.tags.length) {
+    if (lists.some(row => !row.tagsVerified)) return 'Check the tags again or clear the tag selection to see results.'
+    const ids = new Set(lists.flatMap(list => list.tags.map(link => link.tag.id)))
+    if (criteria.tagFilter.tags.some(id => !ids.has(id))) {
+      return 'A selected tag is unavailable. Clear that selection to continue.'
     }
-  }, []);
+  }
+  return null
+}
 
-  // Computed values
-  const hasActiveFilters = useMemo(() => {
-    return (
-      searchQuery !== '' ||
-      quickFilter !== 'all' ||
-      filterState.dateRange !== 'all-time' ||
-      filterState.tags.length > 0 ||
-      filterState.usage !== 'all' ||
-      advancedSearchCriteria.columnFilters.length > 0 ||
-      advancedSearchCriteria.tagFilter.tags.length > 0 ||
-      advancedSearchCriteria.mailingHistoryFilter !== null ||
-      advancedSearchCriteria.recordCountFilter !== null ||
-      advancedSearchCriteria.listFilter !== null
-    );
-  }, [
-    searchQuery,
-    quickFilter,
-    filterState,
-    advancedSearchCriteria,
-  ]);
+export function useListFilters(lists: DirectoryList[], records: boolean) {
+  const [searchQuery, search] = useState('')
+  const [period, setPeriod] = useState<{ range: DateRangeFilter }>({ range: 'all-time' })
+  const dateRange = period.range
+  const [criteria, select] = useState(emptyCriteria)
+  const [sortBy, setSortBy] = useState<Sort>(
+    records ? { column: 'createdAt', direction: 'desc' } : { column: 'name', direction: 'asc' },
+  )
+  const [advancedSearchOpen, setAdvancedSearchOpen] = useState(false)
+  const [currentPage, setCurrentPage] = useState(1)
+  const tags = criteria.tagFilter.tags
+  const hasActiveFilters = Boolean(searchQuery || dateRange !== 'all-time' || tags.length ||
+    criteria.columnFilters.length || criteria.mailingHistoryFilter || criteria.recordCountFilter || criteria.listFilter?.length)
 
-  const listResults = useMemo(() => {
-    if (viewMode !== 'lists') {
-      return { items: [], total: 0 };
+  useEffect(() => {
+    if (records || period.range === 'all-time') return
+    const now = new Date()
+    const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    // Renew the window at the next local midnight or on focus. New list
+    // data also computes a fresh end time while the tab stays focused.
+    const refresh = () => setPeriod(previous => ({ range: previous.range }))
+    const timer = window.setTimeout(refresh, nextDay.getTime() - now.getTime() + 1)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', refresh)
     }
-    
-    let filteredLists = [...(lists ?? [])];
-    
-    // Apply date range filter
-    const dateFilter = getDateRangeFilter(filterState.dateRange);
-    if (dateFilter) {
-      filteredLists = filteredLists.filter(list => {
-        const createdDate = new Date(list.created_at || '');
-        return createdDate >= dateFilter;
-      });
+  }, [records, period])
+
+  const selection = useMemo(() => {
+    if (records) return { lists: [], problem: null, undated: 0 }
+    const problem = filterProblem(criteria) || missingSelection(lists, criteria)
+    if (problem) return { lists: [], problem, undated: 0 }
+    const window = creationWindow(period.range, new Date())
+    let undated = 0
+    const matches = window ? lists.filter(list => {
+      const time = listTime(list.created_at)
+      if (time === null) { undated++; return false }
+      return time >= window.start && time < window.end
+    }) : lists
+    return { lists: matches, problem: null, undated }
+  }, [records, lists, criteria, period])
+
+  const result = useMemo(() => {
+    if (records || selection.problem) return empty
+    return filterSortPaginateLists(selection.lists, {
+      criteria, searchQuery, sortBy, page: currentPage, pageSize: itemsPerPage,
+    })
+  }, [records, selection, criteria, searchQuery, sortBy, currentPage])
+
+  useEffect(() => {
+    // A refreshed directory can lose its last page while filters are active.
+    if (!records && !selection.problem) {
+      const last = Math.max(1, Math.ceil(result.total / itemsPerPage))
+      if (currentPage > last) setCurrentPage(last)
     }
-    
-    // Apply usage filter
-    if (filterState.usage !== 'all') {
-      filteredLists = filteredLists.filter(list => {
-        // Check if list has been used (based on campaigns or other usage indicators)
-        // For now, we'll consider a list "used" if it has any associated data
-        // This can be enhanced when usage_count and last_used_at are added to the type
-        const hasBeenUsed = false; // TODO: Add usage tracking to MailingList type
-        const recentlyUsed = false; // TODO: Add last_used_at tracking
-        
-        switch (filterState.usage) {
-          case 'used':
-            return hasBeenUsed;
-          case 'unused':
-            return !hasBeenUsed;
-          case 'recently-used':
-            return recentlyUsed;
-          default:
-            return true;
-        }
-      });
-    }
-    
-    // Map sort column names
-    const sortColumnMap: Record<string, string> = {
-      'name': 'name',
-      'record_count': 'record_count',
-      'created_at': 'created_at',
-      'modified_at': 'modified_at',
-      'created_by': 'created_by',
-      'modified_by': 'modified_by'
-    };
+  }, [records, currentPage, selection.problem, result.total])
 
-    const finalSortColumn = sortColumnMap[sortBy.column] || sortBy.column;
-
-    // Use sortBy object directly
-    const sortByObj = {
-      column: finalSortColumn,
-      direction: sortBy.direction
-    };
-    
-    // Merge additional filters into advanced criteria
-    const mergedCriteria = {
-      ...advancedSearchCriteria,
-      tagFilter: {
-        ...advancedSearchCriteria.tagFilter,
-        tags: advancedSearchCriteria.tagFilter.tags.length 
-          ? advancedSearchCriteria.tagFilter.tags 
-          : filterState.tags,
-      },
-    };
-    
-    const result = filterSortPaginateLists(filteredLists, {
-      criteria: mergedCriteria,
-      searchQuery,
-      sortBy: sortByObj,
-      page: currentPage,
-      pageSize: itemsPerPage,
-      quickFilter: quickFilter as 'all' | 'last_7_days' | 'used_in_campaign',
-    });
-    
-    return { items: result.items, totalCount: result.total };
-  }, [
-    viewMode,
-    lists,
-    searchQuery,
-    sortBy,
-    sortDirection,
-    currentPage,
-    itemsPerPage,
-    quickFilter,
-    filterState,
-    advancedSearchCriteria,
-    getDateRangeFilter,
-  ]);
-  const paginatedItems = useMemo(() => {
-    return viewMode === 'lists'
-      ? (listResults.items as (MailingList | MailingListRecord)[])
-      : mapSupabaseRecords(records as unknown as SupabaseMailingListRecord[]);
-  }, [viewMode, listResults.items, records]);
-
-  const totalPages = useMemo(() => {
-    const total = viewMode === 'lists' ? (listResults.totalCount ?? 0) : totalRecords;
-    return Math.max(1, Math.ceil(total / itemsPerPage));
-  }, [viewMode, listResults.totalCount, totalRecords, itemsPerPage]);
-
-  // Event handlers
   const clearFilters = useCallback(() => {
-    setSearchQuery('');
-    setQuickFilter('all');
-    setFilterState({
-      dateRange: 'all-time',
-      tags: [],
-      usage: 'all',
-    });
-    setAdvancedSearchCriteria({
-      columnFilters: [],
-      tagFilter: { tags: [], matchType: 'any' },
-      mailingHistoryFilter: null,
-      recordCountFilter: null,
-      listFilter: null,
-      logicalOperator: 'AND',
-    });
-    setCurrentPage(1);
-  }, []);
-
-  const handleSort = useCallback((newSortColumn: string) => {
+    search('')
+    setPeriod({ range: 'all-time' })
+    select(emptyCriteria())
+    setCurrentPage(1)
+  }, [])
+  const handleSort = useCallback((column: string, explicit?: Sort['direction']) => {
     setSortBy(prev => ({
-      column: newSortColumn,
-      direction: prev.column === newSortColumn && prev.direction === 'asc' ? 'desc' : 'asc'
-    }));
-    setCurrentPage(1);
-  }, []);
-  
-  const handleFilter = useCallback((filterType: keyof FilterState, value: any) => {
-    setFilterState(prev => ({
-      ...prev,
-      [filterType]: value,
-    }));
-    setCurrentPage(1);
-  }, []);
-  
-  const handleQuickAction = useCallback((action: string) => {
-    switch (action) {
-      case 'recent-unused':
-        setFilterState({
-          dateRange: 'last-30-days',
-          tags: [],
-          usage: 'unused',
-        });
-        break;
-      case 'this-month-active':
-        setFilterState({
-          dateRange: 'this-month',
-          tags: [],
-          usage: 'used',
-        });
-        break;
-      default:
-        break;
+      column, direction: explicit ?? (prev.column === column && prev.direction === 'asc' ? 'desc' : 'asc'),
+    }))
+    setCurrentPage(1)
+  }, [])
+  const handleFilter = useCallback((kind: keyof FilterState, value: FilterState[keyof FilterState]) => {
+    if (kind === 'dateRange' && typeof value === 'string') {
+      setPeriod({ range: value })
     }
-    setCurrentPage(1);
-  }, []);
-
-  const toggleAdvancedSearch = useCallback(() => {
-    setAdvancedSearchOpen(!advancedSearchOpen);
-  }, [advancedSearchOpen]);
+    if (kind === 'tags' && Array.isArray(value)) {
+      select(previous => ({ ...previous, tagFilter: { ...previous.tagFilter, tags: value } }))
+    }
+    setCurrentPage(1)
+  }, [])
 
   return {
-    // State
     searchQuery,
-    setSearchQuery,
-    sortBy,
-    setSortBy,
-    filterState,
-    advancedSearchOpen,
-    setAdvancedSearchOpen,
-    advancedSearchCriteria,
-    setAdvancedSearchCriteria,
-    currentPage,
-    setCurrentPage,
-    itemsPerPage,
-    
-    // Computed
-    filteredAndSortedLists: listResults.items,
-    paginatedItems,
-    totalPages,
-    hasActiveFilters,
-    
-    // Handlers
-    handleFilter,
-    handleFilterChange: handleFilter,
-    handleSort,
-    handleSortChange: handleSort,
-    clearFilters,
-    handleQuickAction,
-    toggleAdvancedSearch,
-  };
+    setSearchQuery: (value: string) => { setCurrentPage(1); search(value) },
+    sortBy, setSortBy, filterState: { dateRange, tags }, advancedSearchOpen, setAdvancedSearchOpen,
+    advancedSearchCriteria: criteria,
+    setAdvancedSearchCriteria: (value: AdvancedSearchCriteria) => { setCurrentPage(1); select(value) },
+    currentPage, setCurrentPage, itemsPerPage,
+    filteredAndSortedLists: result.items, totalLists: result.total, hasActiveFilters,
+    problem: selection.problem, undated: selection.undated,
+    handleFilter, handleFilterChange: handleFilter, handleSort, handleSortChange: handleSort,
+    clearFilters, toggleAdvancedSearch: () => setAdvancedSearchOpen(open => !open),
+  }
 }

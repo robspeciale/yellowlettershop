@@ -1,19 +1,21 @@
 // Pure Redstone Mail mapping — no IO, no Supabase, no fetch. The client
 // (redstone-client.ts) applies these decisions.
 //
-// Source of truth: docs/temp/vendors/redstone/rsm_api_specs_pre-r631-1.pdf.
+// Order contract: https://redstonemail.com/apis/documentation (reviewed 2026-12-17).
+// Field choices remain provisional until Redstone verifies the YLS account.
 // NOTE: the former dev-docs/api-redstone.md was NOT Redstone documentation — it
 // was fabricated (wrong host, wrong endpoint, wrong key format) and is archived
 // at archive/api-redstone-fabricated-2026-08/. Verified against the live API on
 // 2026-08-01.
 
 import { neutralizeSpreadsheetFormula } from './dispatch-core'
+import type { PostcardColor } from '@/lib/orders/postcard-print'
 
-/** Redstone accepts exactly these four job types. */
+/** Job types modeled by YLS. */
 export type RedstoneJobType = 'Letter' | 'Post Card' | 'Snap Pack' | 'Self Mailer'
 
 export interface RedstoneOrderInput {
-  /** Our order id — becomes Redstone's ext_id and our idempotency key. */
+  /** Company-scoped duplicate check. This does not guarantee a replayable receipt. */
   orderId: string
   campaignName: string
   recordCount: number
@@ -22,6 +24,7 @@ export interface RedstoneOrderInput {
   /** Publicly fetchable artwork (the approved proof). */
   artUrl?: string | null
   mailPieceFormat?: string | null
+  printColor?: PostcardColor
   postageType?: string | null
   serviceLevel?: string | null
   notes?: string | null
@@ -47,14 +50,17 @@ export function mapJobType(mailPieceFormat?: string | null): {
   switch (mailPieceFormat) {
     case 'postcard_4x6':
       return { jobtype: 'Post Card', postcardH: '4', postcardW: '6' }
+    case 'postcard_6x9':
+      return { jobtype: 'Post Card', postcardH: '6', postcardW: '9' }
+    case 'postcard_6x11':
+      return { jobtype: 'Post Card', postcardH: '6', postcardW: '11' }
     case 'postcard_5x7':
       return { jobtype: 'Post Card', postcardH: '5', postcardW: '7' }
     case 'letter_folded':
     case 'letter_8_5x11':
       return { jobtype: 'Letter', num_inserts: '1' }
     default:
-      // Postcards are the dominant product; default there rather than refuse.
-      return { jobtype: 'Post Card', postcardH: '4', postcardW: '6' }
+      throw new Error('Unknown print format')
   }
 }
 
@@ -65,13 +71,13 @@ export function mapPostage(postageType?: string | null): {
 } {
   switch (postageType) {
     case 'first_class_forever':
-      return { postage_class: 'First Class', postage_type: 'Stamp' }
+      return { postage_class: 'Full Rate (Stamp Only)', postage_type: 'Stamp' }
     case 'first_class_discounted':
-      return { postage_class: 'First Class', postage_type: 'Permit' }
+      return { postage_class: 'First Class Pre-Sort', postage_type: 'Permit Imprint' }
     case 'standard':
-      return { postage_class: 'Standard', postage_type: 'Permit' }
+      return { postage_class: 'Standard', postage_type: 'Permit Imprint' }
     default:
-      return { postage_class: 'First Class', postage_type: 'Stamp' }
+      throw new Error('Unknown postage')
   }
 }
 
@@ -88,7 +94,7 @@ export function mapDistType(serviceLevel?: string | null): string {
     case 'print_only':
       return 'Will Call'
     default:
-      return 'None'
+      throw new Error('Unknown service level')
   }
 }
 
@@ -122,8 +128,6 @@ const REDSTONE_COLUMNS = [
   'State',
   'zip',
   'Company',
-  'Email',
-  'Phone',
 ] as const
 
 const FIELD_KEYS = [
@@ -135,8 +139,6 @@ const FIELD_KEYS = [
   'state',
   'zip_code',
   'company',
-  'email',
-  'phone',
 ] as const
 
 /**
@@ -164,7 +166,12 @@ export function sanitizeRedstoneCell(value: unknown): string {
   return neutralizeSpreadsheetFormula(cleaned)
 }
 
+export function redstonePreservesRecipients(records: Record<string, unknown>[]) {
+  return records.every(row => FIELD_KEYS.every(key => String(row[key] ?? '') === sanitizeRedstoneCell(row[key])))
+}
+
 export function buildRedstoneCsv(records: Record<string, unknown>[]): string {
+  if (!redstonePreservesRecipients(records)) throw new Error('Recipient conversion needs review')
   const rows = records.map((record) =>
     FIELD_KEYS.map((key) => sanitizeRedstoneCell(record[key])).join(',')
   )
@@ -222,31 +229,36 @@ export function isRedstoneVendor(contactInfo: unknown): boolean {
 
 /** The JSON body Redstone's createOrder expects. */
 export function buildOrderPayload(input: RedstoneOrderInput): Record<string, unknown> {
+  if (!input.artUrl || typeof input.apiTest !== 'boolean' || !input.campaignName.trim() ||
+      !/^[a-zA-Z0-9 ._/-]{1,100}$/.test(input.orderId) || !input.orderId.trim() ||
+      (!input.apiTest && (!input.notes?.trim() || input.notes.length > 500 || input.serviceLevel !== 'full_service'))) {
+    throw new Error('Review artwork, mailing service and confirmed print instructions')
+  }
   assertPublicFileUrl(input.dataUrl, 'Recipient data')
-  if (input.artUrl) assertPublicFileUrl(input.artUrl, 'Artwork')
+  assertPublicFileUrl(input.artUrl, 'Artwork')
+  if (input.mailPieceFormat === 'postcard_4x6' && input.printColor !== '4/1' && input.printColor !== '4/4') {
+    throw new Error('Review the approved postcard print color')
+  }
 
+  if (!Number.isSafeInteger(input.recordCount) || input.recordCount < 1) throw new Error('Invalid piece count')
   const job = mapJobType(input.mailPieceFormat)
   const postage = mapPostage(input.postageType)
+  const distribution = mapDistType(input.serviceLevel)
 
   return {
     id: input.orderId,
     name: input.campaignName.slice(0, 255),
     duedate: input.dueDate,
-    qty_est: String(input.recordCount),
-    notes: (input.notes ?? 'Submitted via the Yellow Letter Shop API.').slice(0, 500),
+    qty_est: input.recordCount,
+    notes: (input.notes?.trim() || 'Fictional proof preparation test only. Do not print or mail.').slice(0, 500),
     ...job,
-    color: '4/4',
+    ...(job.postcardH && { postcardH: Number(job.postcardH), postcardW: Number(job.postcardW) }),
+    color: input.printColor ?? '4/4',
     bleeds: true,
-    purls: false,
-    qr_code: false,
-    streetview: false,
-    response_boost: false,
     ...postage,
-    dist_type: mapDistType(input.serviceLevel),
+    ...(postage.postage_class === 'Standard' && { dist_type: distribution }),
     api_test: input.apiTest,
-    api_type: 'json',
-    data: input.dataUrl,
-    ...(input.artUrl ? { art: input.artUrl } : {}),
+    files: [{ type: 'data', url: input.dataUrl }, { type: 'art', url: input.artUrl }],
   }
 }
 
@@ -302,63 +314,54 @@ export function buildRawResponse(input: {
 export type RedstoneOutcome =
   /** Redstone accepted the job. */
   | { kind: 'accepted'; message: string }
-  /** This order id already exists there — treat as accepted, never resubmit. */
+  /** This order id already exists. Verify the exact submission before any further action. */
   | { kind: 'duplicate'; message: string }
-  /** Worth another attempt (rate limit / maintenance / network). */
-  | { kind: 'retryable'; message: string }
   /** A human must look at it. Never retry — it will fail identically. */
   | { kind: 'permanent'; message: string }
 
-/**
- * Classify a createOrder response.
- *
- * Two live-verified quirks drive this:
- *   1. HTTP 200 does NOT mean success — the body carries {"fail":true,...},
- *      which is how a bad API key surfaces ("Where did you come from?").
- *   2. The deployed build answers a malformed payload with an HTML 500 error
- *      page, not the 422 JSON the spec describes (the spec is pre-release).
- *      So a 500 is treated as permanent: retrying re-sends the same bad body.
- */
-export function classifyRedstoneResponse(status: number, rawBody: string): RedstoneOutcome {
-  if (status === 0) {
-    return { kind: 'retryable', message: 'Network error reaching Redstone' }
-  }
-  if (status === 409) {
-    return { kind: 'duplicate', message: 'Redstone already has an order with this id' }
-  }
-  if (status === 429 || status === 503) {
-    return { kind: 'retryable', message: `Redstone is throttling or in maintenance (${status})` }
-  }
+// A missing reply can follow a successful submission. Preserve that reservation
+// for reconciliation. Never derive the expected mode or order from the reply.
+export function classifyRedstoneResponse(
+  status: number, rawBody: string, expected?: { orderId: string; apiTest: boolean }
+): RedstoneOutcome {
+  const hold: RedstoneOutcome = { kind: 'permanent', message: 'Verify the original Redstone submission before proceeding.' }
+  const duplicate: RedstoneOutcome = { kind: 'duplicate', message: 'Check the existing Redstone order against this submission.' }
+  if (status === 409) return duplicate
 
-  let parsed: unknown = null
+  let body: unknown
   try {
-    parsed = JSON.parse(rawBody)
+    body = JSON.parse(rawBody)
   } catch {
-    // Non-JSON: the HTML error page. Fall through to the status check.
+    return hold
   }
+  if (!isReceiptObject(body)) return hold
+  const data = body.data
+  const sections = isReceiptObject(data) ? [body, data] : [body]
+  const messages = sections.flatMap(part => [part.msg, part.message, part.status])
+    .filter(value => typeof value === 'string').join(' ')
+  if (/duplicate|already exists/i.test(messages) || sections.some(part => part.duplicate === true)) return duplicate
+  if (/where did you come from/i.test(messages)) return { kind: 'permanent', message: 'Redstone rejected the API key' }
+  if (status !== 201 || !expected || typeof expected.apiTest !== 'boolean' ||
+      typeof expected.orderId !== 'string' || !expected.orderId.trim() || body.success !== true ||
+      !isReceiptObject(data) || data.ext_id !== expected.orderId) return hold
 
-  if (parsed && typeof parsed === 'object') {
-    const body = parsed as Record<string, unknown>
-    const msg = typeof body.msg === 'string' ? body.msg : ''
-    if (body.fail === false) {
-      return { kind: 'accepted', message: msg || 'ok' }
-    }
-    if (body.fail === true) {
-      if (/where did you come from/i.test(msg)) {
-        return { kind: 'permanent', message: 'Redstone rejected the API key' }
-      }
-      if (/duplicate|already exists/i.test(msg)) {
-        return { kind: 'duplicate', message: msg }
-      }
-      return { kind: 'permanent', message: msg || 'Redstone rejected the order' }
-    }
+  const environment = expected.apiTest ? 'sandbox' : 'production'
+  if (body.environment !== environment || /\b(error|failed|failure|rejected|invalid|cancelled|canceled)\b/i.test(messages) ||
+      (!expected.apiTest && /\b(sandbox|test mode|test order)\b/i.test(messages))) return hold
+  for (const part of sections) {
+    if ((part.success !== undefined && part.success !== true) || (part.fail !== undefined && part.fail !== false) ||
+        (part.environment !== undefined && part.environment !== environment) ||
+        (part.ext_id !== undefined && part.ext_id !== expected.orderId) ||
+        (part.api_test !== undefined && part.api_test !== expected.apiTest) ||
+        (part.sandbox !== undefined && part.sandbox !== expected.apiTest) ||
+        (part.test_mode !== undefined && part.test_mode !== expected.apiTest) ||
+        (part.error != null && part.error !== false) ||
+        (part.errors != null && (!Array.isArray(part.errors) || part.errors.length > 0))) return hold
   }
+  if (expected.apiTest && (data.api_test !== true || typeof data.job_id !== 'string' || !data.job_id.trim())) return hold
+  return { kind: 'accepted', message: 'Redstone confirmed the submitted order.' }
+}
 
-  if (status >= 200 && status < 300) {
-    return { kind: 'permanent', message: 'Unrecognized response from Redstone' }
-  }
-  return {
-    kind: 'permanent',
-    message: `Redstone returned HTTP ${status} — the payload was rejected, a human must review it`,
-  }
+function isReceiptObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
 }

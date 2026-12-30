@@ -1,14 +1,12 @@
 "use client"
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Separator } from '@/components/ui/separator'
-import { Clock, Undo2, Redo2, Trash2 } from 'lucide-react'
+import { Clock, Trash2 } from 'lucide-react'
 import { getUserChangeHistory, clearUndoHistory } from '@/lib/version-history/change-tracker'
-import { undoLastChange, redoLastChange } from '@/lib/version-history/undo-redo'
 import type { ChangeHistory, ResourceType } from '@/types/supabase'
 import { formatDistanceToNow } from 'date-fns'
 
@@ -18,40 +16,45 @@ interface ChangeHistoryPanelProps {
   onClose?: () => void
 }
 
-export function ChangeHistoryPanel({ resourceType, resourceId, onClose }: ChangeHistoryPanelProps) {
+export function ChangeHistoryPanel(props: ChangeHistoryPanelProps) {
+  const { resourceType, resourceId } = props
+  if (resourceType === 'mailing_list' || resourceType === 'mailing_list_record') {
+    return (
+      <div className="space-y-3">
+        <p role="status">Mailing history is protected. Open History in the Mailing List Manager to check recorded counts.</p>
+        {props.onClose && <Button variant="outline" onClick={props.onClose}>Close</Button>}
+      </div>
+    )
+  }
+  return <OtherHistory key={JSON.stringify([resourceType, resourceId])} {...props} />
+}
+
+function OtherHistory({ resourceType, resourceId, onClose }: ChangeHistoryPanelProps) {
   const [changes, setChanges] = useState<ChangeHistory[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [note, setNote] = useState('')
   const [isClearing, setIsClearing] = useState(false)
 
-  const loadChanges = async () => {
+  const loadChanges = useCallback(async () => {
     try {
       setIsLoading(true)
+      setNote('')
       const history = await getUserChangeHistory(100, resourceType, resourceId)
       setChanges(history)
-    } catch (error) {
-      console.error('Error loading change history:', error)
+    } catch {
+      setChanges([])
+      setNote('We could not load this history.')
     } finally {
       setIsLoading(false)
     }
-  }
-
-  useEffect(() => {
-    loadChanges()
   }, [resourceType, resourceId])
 
-  const handleUndo = async (changeId: string) => {
-    try {
-      const success = await undoLastChange()
-      if (success) {
-        await loadChanges()
-      }
-    } catch (error) {
-      console.error('Error undoing change:', error)
-    }
-  }
+  useEffect(() => {
+    void loadChanges()
+  }, [loadChanges])
 
   const handleClearHistory = async () => {
-    if (!confirm('Are you sure you want to clear all change history? This cannot be undone.')) {
+    if (!confirm('Clear all change history except protected mailing lists and records? This cannot be undone.')) {
       return
     }
 
@@ -59,8 +62,8 @@ export function ChangeHistoryPanel({ resourceType, resourceId, onClose }: Change
       setIsClearing(true)
       await clearUndoHistory()
       await loadChanges()
-    } catch (error) {
-      console.error('Error clearing history:', error)
+    } catch {
+      setNote('We could not confirm the change.')
     } finally {
       setIsClearing(false)
     }
@@ -136,18 +139,20 @@ export function ChangeHistoryPanel({ resourceType, resourceId, onClose }: Change
       </CardHeader>
       
       <CardContent>
+        <p className="mb-3 text-sm text-muted-foreground">Mailing lists and recipient history are protected separately.</p>
+        {note && <p role="alert">{note}</p>}
         {isLoading ? (
           <div className="flex items-center justify-center py-8">
             <div className="text-muted-foreground">Loading change history...</div>
           </div>
         ) : changes.length === 0 ? (
           <div className="flex items-center justify-center py-8">
-            <div className="text-muted-foreground">No changes recorded yet</div>
+            <div className="text-muted-foreground">No other changes to display</div>
           </div>
         ) : (
           <ScrollArea className="h-96">
             <div className="space-y-3">
-              {changes.map((change, index) => (
+              {changes.map((change) => (
                 <div key={change.id} className="flex items-start gap-3 p-3 rounded-lg border">
                   <div className="flex-shrink-0 mt-1">
                     <Clock className="h-4 w-4 text-muted-foreground" />
@@ -184,16 +189,6 @@ export function ChangeHistoryPanel({ resourceType, resourceId, onClose }: Change
                     </div>
                   </div>
                   
-                  {index === 0 && !change.undone_at && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleUndo(change.id)}
-                      className="flex-shrink-0"
-                    >
-                      <Undo2 className="h-4 w-4" />
-                    </Button>
-                  )}
                 </div>
               ))}
             </div>

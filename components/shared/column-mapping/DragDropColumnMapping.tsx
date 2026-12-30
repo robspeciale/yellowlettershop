@@ -1,7 +1,7 @@
 "use client"
 
-import React, { useState, useEffect } from 'react'
-import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd'
+import React, { useState } from 'react'
+import { DragDropContext, Droppable, Draggable, DropResult, DragStart } from '@hello-pangea/dnd'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -25,9 +25,7 @@ import {
 import {
   ColumnMappingData,
   YLS_FIELDS,
-  REQUIRED_FIELDS,
   MappingValidation as ValidationResult,
-  MappingHistory,
   ColumnStatistics
 } from './types'
 
@@ -35,6 +33,7 @@ interface DragDropColumnMappingProps {
   mappingData: ColumnMappingData
   onMappingChange: (ylsField: string, sourceColumn: string | null) => void
   onClearAllMappings?: () => void
+  onAutoMap: () => void
   validation: ValidationResult
   onUndo?: () => void
   onRedo?: () => void
@@ -47,6 +46,7 @@ interface DragDropColumnMappingProps {
 export function DragDropColumnMapping({
   mappingData,
   onMappingChange,
+  onAutoMap,
   onClearAllMappings,
   validation,
   onUndo,
@@ -96,19 +96,10 @@ export function DragDropColumnMapping({
     // If dropping on the same field that already has this mapping, do nothing
     if (mappedFields[targetField] === sourceColumn) return
 
-    // If target field already has a mapping, we need to handle the swap/replacement
-    const existingMapping = mappedFields[targetField]
-
-    // Update the mapping
     onMappingChange(targetField, sourceColumn)
-
-    // If there was an existing mapping, we could either:
-    // 1. Clear it (current behavior)
-    // 2. Swap the mappings
-    // For now, we'll clear the existing mapping
   }
 
-  const handleDragStart = (result: any) => {
+  const handleDragStart = (result: DragStart) => {
     setDraggedColumn(result.draggableId)
   }
 
@@ -123,51 +114,6 @@ export function DragDropColumnMapping({
   }
 
   // Auto-map function with improved logic
-  const autoMap = () => {
-    const mappingPatterns: Record<string, string[]> = {
-      first_name: ['first_name', 'firstname', 'first', 'fname', 'givenname'],
-      last_name: ['last_name', 'lastname', 'last', 'lname', 'surname', 'familyname'],
-      email: ['email', 'email_address', 'e_mail', 'emailaddress'],
-      phone: ['phone', 'phone_number', 'telephone', 'mobile', 'cell'],
-      address_line_1: ['address', 'address1', 'address_line_1', 'street', 'street_address', 'streetaddress'],
-      address_line_2: ['address2', 'address_line_2', 'unit', 'apt', 'suite', 'apartment'],
-      city: ['city', 'town', 'municipality'],
-      state: ['state', 'st', 'province', 'region'],
-      zip_code: ['zip', 'zip_code', 'zipcode', 'postal_code', 'postalcode', 'postcode'],
-      company: ['company', 'company_name', 'business', 'organization', 'org'],
-    }
-
-    const newMappings: Record<string, string | null> = { ...mappedFields }
-
-    sourceColumns.forEach(sourceCol => {
-      const normalizedSource = sourceCol.toLowerCase().trim().replace(/[^a-z0-9]/g, '')
-
-      for (const [ylsField, patterns] of Object.entries(mappingPatterns)) {
-        // Skip if field is already mapped
-        if (newMappings[ylsField]) continue
-
-        const isMatch = patterns.some(pattern => {
-          const normalizedPattern = pattern.replace(/[^a-z0-9]/g, '')
-          return normalizedSource === normalizedPattern ||
-                 normalizedSource.includes(normalizedPattern) ||
-                 normalizedPattern.includes(normalizedSource)
-        })
-
-        if (isMatch) {
-          newMappings[ylsField] = sourceCol
-          break
-        }
-      }
-    })
-
-    // Apply all mappings
-    Object.entries(newMappings).forEach(([field, column]) => {
-      if (mappedFields[field] !== column) {
-        onMappingChange(field, column)
-      }
-    })
-  }
-
   // Render source column card
   const renderSourceColumn = (column: string, index: number) => {
     const stats = getColumnStats(column)
@@ -281,6 +227,7 @@ export function DragDropColumnMapping({
                 <Button
                   variant="ghost"
                   size="sm"
+                  aria-label={`Clear ${field.label} mapping`}
                   onClick={() => clearMapping(field.key)}
                   className="h-6 w-6 p-0 hover:bg-red-100"
                 >
@@ -319,7 +266,7 @@ export function DragDropColumnMapping({
       {/* Progress and Controls */}
       <Card>
         <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle className="text-lg">Column Mapping Progress</CardTitle>
               <CardDescription>
@@ -327,14 +274,14 @@ export function DragDropColumnMapping({
               </CardDescription>
             </div>
 
-            <div className="flex items-center space-x-2">
+            <div className="flex flex-wrap items-center gap-2">
               {canUndo && (
-                <Button variant="outline" size="sm" onClick={onUndo}>
+                <Button variant="outline" size="sm" aria-label="Undo mapping change" onClick={onUndo}>
                   <Undo className="h-4 w-4" />
                 </Button>
               )}
               {canRedo && (
-                <Button variant="outline" size="sm" onClick={onRedo}>
+                <Button variant="outline" size="sm" aria-label="Redo mapping change" onClick={onRedo}>
                   <Redo className="h-4 w-4" />
                 </Button>
               )}
@@ -342,7 +289,7 @@ export function DragDropColumnMapping({
                 <RotateCcw className="h-4 w-4 mr-1" />
                 Clear All
               </Button>
-              <Button variant="outline" size="sm" onClick={autoMap}>
+              <Button variant="outline" size="sm" onClick={onAutoMap}>
                 Auto-Map
               </Button>
               {onSaveTemplate && (

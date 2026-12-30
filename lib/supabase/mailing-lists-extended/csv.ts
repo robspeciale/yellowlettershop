@@ -1,98 +1,12 @@
-// Mailing list CSV import/export utilities
-import { createServerClient } from '@/utils/supabase/server';
-import type { MailingListRecord } from '@/types/supabase';
+import { rejectStandaloneRows } from '@/lib/jobs/deferred-jobs'
+import type { MailingListRecord } from '@/types/supabase'
 
-// Bulk import with better deduplication
-export async function bulkImportRecords(
+// Keep parsing and export independent from the paused standalone write.
+export const bulkImportRecords: (
   listId: string,
   records: Partial<MailingListRecord>[],
-  deduplicationField?: string
-): Promise<{ success: number; failed: number; duplicates: number }> {
-  const supabase = await createServerClient();
-  const { data: userData } = await supabase.auth.getUser();
-
-  if (!userData?.user?.id) {
-    throw new Error('User must be authenticated to import records');
-  }
-
-  let success = 0;
-  let failed = 0;
-  let duplicates = 0;
-
-  // Process in batches to avoid overwhelming the database
-  const batchSize = 100;
-
-  for (let i = 0; i < records.length; i += batchSize) {
-    const batch = records.slice(i, i + batchSize);
-
-    let batchToInsert: Partial<MailingListRecord>[] = batch;
-
-    if (deduplicationField) {
-      const fieldValues = batch
-        .map((r) => (r as Record<string, any>)[deduplicationField])
-        .filter(Boolean);
-
-      if (fieldValues.length > 0) {
-        const { data: existingRecords } = await supabase
-          .from('mailing_list_records')
-          .select(`id, ${deduplicationField}`)
-          .eq('mailing_list_id', listId)
-          .in(deduplicationField, fieldValues as string[]);
-
-        const existingValues = new Set(
-          (existingRecords || []).map((r: any) => r[deduplicationField])
-        );
-
-        const uniqueRecords: Partial<MailingListRecord>[] = [];
-        for (const record of batch) {
-          const v = (record as any)[deduplicationField];
-          if (v && existingValues.has(v)) {
-            duplicates++;
-          } else {
-            uniqueRecords.push(record);
-          }
-        }
-        batchToInsert = uniqueRecords;
-      } else {
-        // nothing to dedupe in this batch
-        batchToInsert = batch;
-      }
-    }
-
-    if (batchToInsert.length > 0) {
-      const recordsWithMetadata = batchToInsert.map((record) => ({
-        ...record,
-        mailing_list_id: listId,
-        created_by: userData?.user?.id,
-        is_valid: true,
-        created_at: new Date().toISOString(),
-      }));
-
-      const { error } = await supabase
-        .from('mailing_list_records')
-        .insert(recordsWithMetadata);
-
-      if (error) {
-        failed += batchToInsert.length;
-      } else {
-        success += batchToInsert.length;
-      }
-    }
-  }
-
-  // Update record count
-  const { count } = await supabase
-    .from('mailing_list_records')
-    .select('*', { count: 'exact', head: true })
-    .eq('mailing_list_id', listId);
-
-  await supabase
-    .from('mailing_lists')
-    .update({ record_count: count || 0 })
-    .eq('id', listId);
-
-  return { success, failed, duplicates };
-}
+  deduplicationField?: string,
+) => Promise<{ success: number; failed: number; duplicates: number }> = rejectStandaloneRows
 
 // Parse CSV data and prepare records for import
 export function parseCSVData(csvData: string): Partial<MailingListRecord>[] {

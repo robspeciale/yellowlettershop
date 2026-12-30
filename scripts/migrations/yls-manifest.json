@@ -1,0 +1,304 @@
+[
+  {
+    "version": "20260101000000",
+    "name": "baseline_user_profiles",
+    "digest": "7748677312789a0bc1ec3dfb80feae79545c8b69582df75fbe88e3fcc04c98d5",
+    "phase": 0
+  },
+  {
+    "version": "20260101000001",
+    "name": "baseline_design_templates",
+    "digest": "b544496c41db48a15c3e9b6c8e016297e3bda330840c2504b354d52250689af6",
+    "phase": 0
+  },
+  {
+    "version": "20260322000000",
+    "name": "order_tables",
+    "digest": "80bab2095c69470985f4dd2699df795aa2e0e4678af396c2db3b51ed273f7bee",
+    "phase": 0
+  },
+  {
+    "version": "20260328000001",
+    "name": "admin_audit_log",
+    "digest": "92e5822ec6f19305142f56a23f70ab96c38a66010fc0b69949805c3632d9f45b",
+    "phase": 0
+  },
+  {
+    "version": "20260328000002",
+    "name": "pricing_tables",
+    "digest": "63a218bd108d71b9eb9272e38296149a9825e897e6d070eeb9508fb96a4e483f",
+    "phase": 0
+  },
+  {
+    "version": "20260328000003",
+    "name": "seed_pricing_data",
+    "digest": "9f226332e005b649241b71c3463598e587894ab2146b5b5ea1a79e861c22aac9",
+    "phase": 0
+  },
+  {
+    "version": "20260328000004",
+    "name": "user_management_tables",
+    "digest": "953f815fdbbb43be0cad29e42f92ca56171f60829a7535561bdbcc67f89abbfc",
+    "phase": 0
+  },
+  {
+    "version": "20260507000000",
+    "name": "designer_fonts",
+    "digest": "15200701f086d4e55d5ac16fabc6d3384b1284437316b6ecf7c5b2076c7655a4",
+    "phase": 0
+  },
+  {
+    "version": "20260509000000",
+    "name": "designer_assets_and_designs",
+    "digest": "bdb99c677ec12560af2b4ea763afc5bfc202aa8ed6834f6ae51c2a083c52b6db",
+    "phase": 0
+  },
+  {
+    "version": "20260612000000",
+    "name": "order_lifecycle",
+    "digest": "2de2930b3e85d9babea5bc9f5c6c389962929533374682d8cfbbeb493a0c8d39",
+    "phase": 0
+  },
+  {
+    "version": "20260612010000",
+    "name": "production_hardening",
+    "digest": "d884cf0390d1a0603ad0b8b5f598537f81afd7fbf784192761addf5e0b327b12",
+    "phase": 0
+  },
+  {
+    "version": "20260613000000",
+    "name": "consolidate_db1_model",
+    "digest": "ac3d94b78e4d0981c609ed15f526c18964ca06c548f523f52de7c4beb481ebd7",
+    "phase": 0
+  },
+  {
+    "version": "20260613010000",
+    "name": "fix_rls_pii",
+    "digest": "8690b8b27b911df814d5762a85da648a90232077146bebe62d84f451479e33c8",
+    "phase": 0
+  },
+  {
+    "version": "20260613020000",
+    "name": "rls_rate_limit_counters",
+    "digest": "190e1ae93e1b01d27453ffe7644aef6f556fe8052840aa5f4390d2d16d39f192",
+    "phase": 0
+  },
+  {
+    "version": "20260613030000",
+    "name": "restore_assets_versioning_tables",
+    "digest": "7da8357aaec644f371368c863617f4e3060d553c904f11ec4ae0129b425b1b4b",
+    "phase": 0
+  },
+  {
+    "version": "20260613040000",
+    "name": "accuzip_validation_jobs",
+    "digest": "8b5d703eb80463ecf1bbff43b8d19d01d5b4f3373bc2fe8062fbfefc279064da",
+    "phase": 0
+  },
+  {
+    "version": "20260613050000",
+    "name": "user_profiles_stripe_customer",
+    "digest": "f52053291ef899baf2596fe4e84951c8788e4fa16066e2543fc5720d349b67f9",
+    "phase": 0
+  },
+  {
+    "version": "20260613060000",
+    "name": "proof_bucket_private",
+    "digest": "e15cbcf3e419d9432786c48e0daf835e4658c1ed4aa3aea15eaaaba43765bacd",
+    "phase": 0
+  },
+  {
+    "version": "20260613070000",
+    "name": "mailing_list_audit_log",
+    "digest": "9b221d0c3fc724fbec30b418c1330b3e1aa4667b240821ab56beff429688a05f",
+    "phase": 0
+  },
+  {
+    "version": "20260613100000",
+    "name": "webhook_events",
+    "digest": "474cfb8103dcf5e6b92f2c6f88423d16407c0a28e75f1507b5d1596b34ee1a11",
+    "phase": 0
+  },
+  {
+    "version": "20260614120000",
+    "name": "handle_new_user_profile",
+    "digest": "945505f15fbf058e3253fb21cf2ff89b51f2aab95cc895f479abae25e83734f8",
+    "phase": 0
+  },
+  {
+    "version": "20260614130000",
+    "name": "get_my_sessions",
+    "digest": "69b1b2adfe197251cbf223c483d4704027d8a72cf163bf9ef1f97d7c48bf70e9",
+    "phase": 0
+  },
+  {
+    "version": "20260614140000",
+    "name": "tags_enhanced_columns",
+    "digest": "51041c64aa3164b4b05bc402edcc09ddc97d1f47afeca6699e96c53ff0e2dbbc",
+    "phase": 0
+  },
+  {
+    "version": "20260614150000",
+    "name": "access_control_schema",
+    "digest": "6639118168915fef493af340f6a58c5f086f36ad815605e552607e52c6c89ed0",
+    "phase": 0
+  },
+  {
+    "version": "20260615000000",
+    "name": "user_profiles_full_name_bio",
+    "digest": "22e2a0e07df22864f4bd874d65ffa718acb5dec6fdc055ecca2b67222e441b02",
+    "phase": 0
+  },
+  {
+    "version": "20260616000000",
+    "name": "team_members_invitations",
+    "digest": "a606b26bc4b8194a87a7ba1896f5a5942b17c07b8e6feaaa5e8b6418600b742d",
+    "phase": 0
+  },
+  {
+    "version": "20260616000100",
+    "name": "team_authority_helpers",
+    "digest": "fae4c957fdc16e77350a8f56a1b38e0fb9ab1628c2fa354a7170108a5ec8cbb1",
+    "phase": 0
+  },
+  {
+    "version": "20260616000200",
+    "name": "rekey_access_control",
+    "digest": "057a8d15c49f1af3dbd5f0c338ec7aa70e617b463e96a3e955e62721c46f0fc5",
+    "phase": 0
+  },
+  {
+    "version": "20260616000300",
+    "name": "membership_rpcs",
+    "digest": "4273e982ffc9a53824ac5b8b210a9757bedc5cba96b5327375593a7fa2efe42f",
+    "phase": 0
+  },
+  {
+    "version": "20260616000350",
+    "name": "team_tables_rls",
+    "digest": "52807ef063c866d50a3fb21262e69b4daf4a77ffc122d452f0f77268e71a7194",
+    "phase": 0
+  },
+  {
+    "version": "20260616000360",
+    "name": "invitation_rpcs",
+    "digest": "f653dd6d13512032ecf8607a5aabbb9d70585294afeddd8d36b74ec9e1a0650a",
+    "phase": 0
+  },
+  {
+    "version": "20260616000400",
+    "name": "enforce_grants_resource_rls",
+    "digest": "dbd91a98c77f5397045dcf53a02306fce9e4a3bcff175b580ee50f83f7ee3120",
+    "phase": 0
+  },
+  {
+    "version": "20260616000500",
+    "name": "assets_storage_bucket",
+    "digest": "b45d97f279ea6f815719111fa14a3f879aa9fab2528bdb19120b014727a57f75",
+    "phase": 0
+  },
+  {
+    "version": "20260616000600",
+    "name": "resource_permission_wildcard",
+    "digest": "18657e9390cd1b6a9b1351de6ead1d992fd858ae1c204a0a0e910e7ff536bcc7",
+    "phase": 0
+  },
+  {
+    "version": "20260801000000",
+    "name": "orders_refund_columns",
+    "digest": "76c3dca9d5197a113137c22eda60e0c6ec49cf52414523c2eb4e3e27770cb680",
+    "hostedVersion": "20260802231511",
+    "hostedDigest": "76c3dca9d5197a113137c22eda60e0c6ec49cf52414523c2eb4e3e27770cb680",
+    "phase": 0
+  },
+  {
+    "version": "20260801010000",
+    "name": "order_dispatches",
+    "digest": "b0e875a4dacdfed03fdf464b48190983f84996837f66a05273d6101f42a24913",
+    "hostedVersion": "20260802231556",
+    "hostedDigest": "b0e875a4dacdfed03fdf464b48190983f84996837f66a05273d6101f42a24913",
+    "phase": 0
+  },
+  {
+    "version": "20260801020000",
+    "name": "dispatch_uniqueness_and_payment_status",
+    "digest": "8597472953f967b3f0505e27806926de79d7ac181bf1c3cabd3773ef74987480",
+    "hostedVersion": "20260802231636",
+    "hostedDigest": "8597472953f967b3f0505e27806926de79d7ac181bf1c3cabd3773ef74987480",
+    "phase": 0
+  },
+  {
+    "version": "20260803000000",
+    "name": "vendor_status_callbacks",
+    "digest": "e189fbfcb8e501fceab97c1a95af77d6105d2d2e07f5b583346167516974fe40",
+    "hostedVersion": "20260803192236",
+    "hostedDigest": "1a2518d12c8a7578a7d8b9f1e80658e9d97d34e0bd7eec2dc09932e930f1f824",
+    "phase": 0
+  },
+  {
+    "version": "20261213042809",
+    "name": "protect_customer_checkout",
+    "digest": "75dde8b356618929e6a74eb5997dd60e1d4c1a467b0dc085296c65e2c848415f",
+    "phase": 3
+  },
+  {
+    "version": "20261214173805",
+    "name": "protect_payment_operations",
+    "digest": "729c60f7f41cf456bc30398d8993e400527f49a305e17d0319395aea439b0f6a",
+    "phase": 3
+  },
+  {
+    "version": "20261214180733",
+    "name": "protect_validation_receipts",
+    "digest": "d710580533953c61cfa9145d987bb39780e0ad1f89332024ba7b298d7722f7c3",
+    "phase": 3
+  },
+  {
+    "version": "20261215062508",
+    "name": "protect_mailing_exclusions",
+    "digest": "540e75be824f629849294d76abcc11020b26236274dc9d9e00a571d16ad728f1",
+    "phase": 4
+  },
+  {
+    "version": "20261215062702",
+    "name": "mailing_list_grant_boundaries",
+    "digest": "0a594105463de168c6a459b6041e86b10a0cbb05bf6279c6efa55558f81757e4",
+    "phase": 4
+  },
+  {
+    "version": "20261215190229",
+    "name": "checkout_hold_charge",
+    "digest": "7c3251b61eadcc234453e279fafba58d3e66d15cbbc59dc325c3f45e5a79fb00",
+    "phase": 3
+  },
+  {
+    "version": "20261227203914",
+    "name": "shared_batch_reservations",
+    "digest": "bb75d79f1e0deee07368ee98aff632f83a0e6b08a6364366ab70e8528a92484b",
+    "phase": 6
+  },
+  {
+    "version": "20261228180819",
+    "name": "checkout_reviews",
+    "digest": "135af864223a6061e5867c475b1bd2cdd797732c6a3ef45a87c03ceaaa64ad95",
+    "phase": 5
+  },
+  {
+    "version": "20261228191426",
+    "name": "protect_profile_access",
+    "digest": "dda35340a3dd88d4ae5eb0c5e1fcc39c81901baa46aaa5de889300f3cc515ce1",
+    "phase": "profile"
+  },
+  {
+    "version": "20261229155853",
+    "name": "track_pending_order_uploads",
+    "digest": "1d1e3a38d4d1acbeb91095b343168fed426262347b95c50517836709f082bc9c",
+    "phase": 6
+  },
+  {
+    "version": "20261229185816",
+    "name": "protect_pending_checkout",
+    "digest": "6082c533cec2e3b407319099bafefc8b38283f82b100d0aa9e7f7e857b8041a0",
+    "phase": 6
+  }
+]

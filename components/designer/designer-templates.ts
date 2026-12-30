@@ -1,12 +1,17 @@
 import type { CanvasSize, DesignElement, DesignerDocument, DesignerOrientation } from "@/types/designer"
 import {
   canvasSizePx,
+  designGeometry,
+  InvalidArtwork,
   LEGACY_CANVAS,
   remapElements,
   type MailFormatId,
 } from "@/components/designer/mail-spec"
 
-export const DESIGNER_STORAGE_KEY = "yls.design.customize.v1"
+// Legacy browser copies have no trustworthy owner. Leave them untouched.
+export function designerStorageKey(owner: string, draftId?: string) {
+  return "yls.design.customize.v2." + owner + (draftId ? ".draft." + draftId : ".standalone")
+}
 
 export const CANVAS_SIZES: Record<DesignerOrientation, CanvasSize> = {
   portrait: { width: 862, height: 1112 },
@@ -70,13 +75,20 @@ export const TEMPLATE_FORMATS: Record<string, MailFormatId> = {
 }
 
 export function templateFormatId(templateId: string): MailFormatId {
-  return TEMPLATE_FORMATS[templateId] ?? "letter_8_5x11"
+  if (!Object.prototype.hasOwnProperty.call(TEMPLATE_FORMATS, templateId)) {
+    throw new InvalidArtwork("Choose a known design template.")
+  }
+  return TEMPLATE_FORMATS[templateId]
 }
 
-export function createDesignerDocument(templateId: string = DESIGN_TEMPLATES[0].id): DesignerDocument {
-  const template = DESIGN_TEMPLATES.find((item) => item.id === templateId) ?? DESIGN_TEMPLATES[0]
-  const formatId = templateFormatId(template.id)
-  const target = canvasSizePx(formatId, "portrait")
+export function createDesignerDocument(
+  templateId: string = DESIGN_TEMPLATES[0].id,
+  selection?: { formatId: MailFormatId; orientation: DesignerOrientation },
+): DesignerDocument {
+  const template = DESIGN_TEMPLATES.find((item) => item.id === templateId)
+  if (!template) throw new InvalidArtwork("Choose a known design template.")
+  const { formatId, orientation } = designGeometry(selection ?? { formatId: templateFormatId(template.id) })
+  const target = canvasSizePx(formatId, orientation)
   const remap = (els: readonly Record<string, unknown>[]) =>
     remapElements(
       els.map((element) => ({ ...element })) as unknown as DesignElement[],
@@ -86,7 +98,7 @@ export function createDesignerDocument(templateId: string = DESIGN_TEMPLATES[0].
   return {
     templateId: template.id,
     templateName: template.name,
-    orientation: "portrait",
+    orientation,
     formatId,
     pages: {
       front: remap(template.pages.front),

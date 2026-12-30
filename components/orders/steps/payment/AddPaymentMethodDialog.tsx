@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { loadStripe } from '@stripe/stripe-js'
+import { useEffect, useRef, useState } from 'react'
+import { loadStripe } from '@stripe/stripe-js/pure'
+import { useDraftSession } from '../../private-draft-session'
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import {
   Dialog,
@@ -14,60 +15,71 @@ import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { AlertCircle, Lock } from 'lucide-react'
 
-// Module scope: loadStripe must not re-run per render. Called directly rather
-// than via lib/payments/stripe-config, which also constructs the server-side
-// Stripe SDK and would drag it into the client bundle.
+// A saved-card list, draft restore or failed eligibility check needs no
+// Stripe script. Load it only for setup or a matching card challenge.
 const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
-const stripePromise = publishableKey ? loadStripe(publishableKey) : null
+let client: ReturnType<typeof loadStripe> | undefined
+export function paymentClient() {
+  if (!publishableKey) return null
+  return client ??= loadStripe(publishableKey)
+}
 
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Called with the newly saved payment method id so the caller can select it. */
   onAdded: (paymentMethodId: string) => void
+  canSave: () => boolean
 }
 
 /** The form itself — must live inside <Elements> to use the Stripe hooks. */
-function CardForm({ onAdded, onClose }: { onAdded: (id: string) => void; onClose: () => void }) {
+function CardForm({ onAdded, onClose, canSave }: Pick<Props, 'onAdded' | 'canSave'> & { onClose: () => void }) {
+  const session = useDraftSession()
   const stripe = useStripe()
   const elements = useElements()
   const [error, setError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
 
+  const active = useRef(false)
+  const saving = useRef(false)
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!stripe || !elements) return
-
+    if (!canSave() || !stripe || !elements || saving.current || session.signal.aborted) return
+    saving.current = true
     setIsSaving(true)
     setError(null)
+    try {
+      await session.verifyOwner()
+      if (!active.current || session.signal.aborted || !canSave()) return
+      const result = await stripe.confirmSetup({ elements, redirect: 'if_required' })
+      await session.verifyOwner()
+      if (!active.current || session.signal.aborted || !canSave()) return
+      if (result.error) {
+        setError('Check your card details and try again.')
+        return
+      }
 
-    // redirect: 'if_required' keeps the customer in the wizard; card setups
-    // only redirect for 3DS, which Stripe then handles in a modal.
-    const result = await stripe.confirmSetup({
-      elements,
-      redirect: 'if_required',
-    })
-
-    if (result.error) {
-      // Surface it. A silent failure here is what made this flow look broken.
-      setError(result.error.message ?? 'Your card could not be saved. Please try again.')
-      setIsSaving(false)
-      return
+      const paymentMethod = result.setupIntent?.payment_method
+      const paymentMethodId = typeof paymentMethod === 'string' ? paymentMethod : paymentMethod?.id
+      if (result.setupIntent?.status !== 'succeeded' || !paymentMethodId || !/^pm_[a-zA-Z0-9]+$/.test(paymentMethodId)) {
+        setError('Reload your saved cards to check whether this card was added.')
+        return
+      }
+      onAdded(paymentMethodId)
+      onClose()
+    } catch {
+      if (active.current && !session.signal.aborted) {
+        setError('Check your saved cards before trying again.')
+      }
+    } finally {
+      saving.current = false
+      if (active.current && !session.signal.aborted) setIsSaving(false)
     }
-
-    const paymentMethod = result.setupIntent?.payment_method
-    const paymentMethodId =
-      typeof paymentMethod === 'string' ? paymentMethod : paymentMethod?.id ?? null
-
-    if (!paymentMethodId) {
-      setError('Card was saved but could not be selected. Please reload and pick it from the list.')
-      setIsSaving(false)
-      return
-    }
-
-    setIsSaving(false)
-    onAdded(paymentMethodId)
-    onClose()
   }
 
   return (
@@ -91,7 +103,7 @@ function CardForm({ onAdded, onClose }: { onAdded: (id: string) => void; onClose
         <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!stripe || isSaving}>
+        <Button type="submit" disabled={!canSave() || !stripe || !elements || isSaving}>
           {isSaving ? 'Saving…' : 'Save card'}
         </Button>
       </div>
@@ -103,13 +115,14 @@ function CardForm({ onAdded, onClose }: { onAdded: (id: string) => void; onClose
  * Collects a card via Stripe's Payment Element against a SetupIntent, so a
  * first-time customer can attach a payment method without being charged.
  */
-export function AddPaymentMethodDialog({ open, onOpenChange, onAdded }: Props) {
+export function AddPaymentMethodDialog({ open, onOpenChange, onAdded, canSave }: Props) {
+  const session = useDraftSession()
   const [clientSecret, setClientSecret] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isDark, setIsDark] = useState(false)
 
   useEffect(() => {
-    if (!open) {
+    if (!open || !publishableKey) {
       // Drop the secret on close so re-opening starts a fresh SetupIntent.
       setClientSecret(null)
       setLoadError(null)
@@ -119,24 +132,29 @@ export function AddPaymentMethodDialog({ open, onOpenChange, onAdded }: Props) {
     setIsDark(document.documentElement.classList.contains('dark'))
 
     let cancelled = false
-    ;(async () => {
+    const controller = new AbortController()
+    void Promise.resolve().then(async () => {
+      if (cancelled) return
       try {
-        const res = await fetch('/api/payments/setup-intent', { method: 'POST' })
+        const res = await session.request('/api/payments/setup-intent', { method: 'POST', signal: controller.signal })
         const body = await res.json()
-        if (cancelled) return
-        if (!res.ok) throw new Error(body?.error ?? 'Could not start card setup')
+        if (cancelled || session.signal.aborted) return
+        await session.verifyOwner()
+        if (cancelled || session.signal.aborted) return
+        if (!res.ok || typeof body?.clientSecret !== 'string' || !body.clientSecret) throw Error('Could not start card setup')
         setClientSecret(body.clientSecret)
-      } catch (err) {
-        if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : 'Could not start card setup')
+      } catch {
+        if (!cancelled && !session.signal.aborted) {
+          setLoadError('Could not start card setup. Check your saved payment methods before trying again.')
         }
       }
-    })()
+    })
 
     return () => {
       cancelled = true
+      controller.abort()
     }
-  }, [open])
+  }, [open, session])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -149,7 +167,7 @@ export function AddPaymentMethodDialog({ open, onOpenChange, onAdded }: Props) {
           </DialogDescription>
         </DialogHeader>
 
-        {!stripePromise ? (
+        {!publishableKey ? (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>
@@ -163,13 +181,13 @@ export function AddPaymentMethodDialog({ open, onOpenChange, onAdded }: Props) {
           </Alert>
         ) : clientSecret ? (
           <Elements
-            stripe={stripePromise}
+            stripe={paymentClient()}
             options={{
               clientSecret,
               appearance: { theme: isDark ? 'night' : 'stripe' },
             }}
           >
-            <CardForm onAdded={onAdded} onClose={() => onOpenChange(false)} />
+            <CardForm canSave={canSave} onAdded={onAdded} onClose={() => onOpenChange(false)} />
           </Elements>
         ) : (
           <div className="py-8 text-center text-sm text-muted-foreground">

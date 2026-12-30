@@ -38,7 +38,7 @@ export interface RawTagData {
 }
 
 export interface NestedTagData {
-  tag: RawTagData;
+  tag: RawTagData | null;
   [key: string]: unknown;
 }
 
@@ -59,7 +59,7 @@ export interface RawCampaignData {
 }
 
 export interface SupabaseListWithJoins
-  extends Omit<SBMailingList, 'tags' | 'campaigns'> {
+  extends Pick<SBMailingList, 'id' | 'name' | 'record_count' | 'created_at' | 'created_by' | 'updated_at'> {
   tags?: TagInput[];
   campaigns?: RawCampaignData[];
   [key: string]: unknown;

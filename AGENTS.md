@@ -28,6 +28,19 @@ Global instructions apply. This file adds repository facts and repository-specif
 - For questions, reviews, plans and read-only requests, report discrepancies without editing documents unless the user requests edits.
 - No checklist or roadmap entry grants approval for implementation, external actions, paid tests, Git actions or deployment.
 
+## Standing authorization for local YLS development
+
+Rob approved continuous local development and testing on December 28, 2026. Apply this to YLS development sessions until Rob changes or withdraws it. Follow the latest direct instructions first. This approval covers the following work within the approved YLS roadmap.
+
+- Resume the active checklist and complete the next eligible local steps. Continue through related tests, fixes and regression checks without asking Rob to approve each step. Keep a clear resume point across sessions.
+- Use fictional customers, orders and mailing lists, disposable local services and simulated payments, validation, printer responses and messages. Exercise interruptions, duplicate actions, restarts, restores, privacy and recovery. Use appropriate subagents for bounded tasks when permitted.
+- Inspect failures, correct defects, repeat tests and run applicable type, lint, build and defensive security checks. Update the checklist, master roadmap and development history. Give concise progress updates and distinguish simulations from verified supplier behavior.
+- If one item needs permission or evidence, preserve its hold and continue other eligible work. Stop for a genuine blocker, a necessary decision outside this authorization or completion of the authorized work. Report remaining risks and recommend the next step. Routine milestones and the unattended continuation count below do not require a pause within this approved scope.
+
+Keep the pilot and customer access closed. Do not spend money, start any trial including AccuZIP's free month, use real customer data, contact suppliers or customers, send messages, submit orders, print, mail, move money or grant live approvals. Keep production changes and deployment disabled.
+
+Obtain separate explicit authorization for external actions, real data, production or hosted database changes, permission changes, destructive operations, installing production dependencies, transmitting secrets, each restricted Git action, new business decisions and material changes in scope. Preserve existing safeguards and other project requirements. No scheduled task or background automation is authorized by this instruction.
+
 ## Skill Selection
 
 - Prefer project skills when global skills conflict with this repository's implementation.

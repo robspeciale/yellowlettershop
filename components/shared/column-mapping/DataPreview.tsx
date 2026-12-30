@@ -1,8 +1,6 @@
 "use client"
 
 import React, { useMemo } from 'react'
-import { Badge } from '@/components/ui/badge'
-import { Card } from '@/components/ui/card'
 import { CheckCircle, XCircle, AlertTriangle } from 'lucide-react'
 import { ColumnMappingData, MappingValidation, YLS_FIELDS } from './types'
 
@@ -11,17 +9,17 @@ interface DataPreviewProps {
   validation: MappingValidation
 }
 
-export function DataPreview({ mappingData, validation }: DataPreviewProps) {
+export function DataPreview({ mappingData }: DataPreviewProps) {
   const { mappedFields, previewData } = mappingData
 
   // Transform preview data according to current mapping
   const transformedData = useMemo(() => {
-    return previewData.map((record, index) => {
-      const transformed: any = { _originalIndex: index }
+    return previewData.map(record => {
+      const transformed: Record<string, string | null> = {}
       
       Object.entries(mappedFields).forEach(([ylsField, sourceColumn]) => {
         if (sourceColumn && record[sourceColumn] !== undefined) {
-          transformed[ylsField] = record[sourceColumn]
+          transformed[ylsField] = String(record[sourceColumn] ?? '')
         } else {
           transformed[ylsField] = null
         }
@@ -40,7 +38,7 @@ export function DataPreview({ mappingData, validation }: DataPreviewProps) {
     return YLS_FIELDS.find(f => f.key === fieldKey)
   }
 
-  const getFieldStatus = (fieldKey: string, value: any) => {
+  const getFieldStatus = (fieldKey: string, value: string | null) => {
     const fieldInfo = getFieldInfo(fieldKey)
     if (!fieldInfo) return 'unknown'
     
@@ -160,7 +158,7 @@ export function DataPreview({ mappingData, validation }: DataPreviewProps) {
         
         {transformedData.length > 5 && (
           <p className="text-xs text-gray-500 text-center py-2">
-            Showing first 5 of {transformedData.length} records
+            Showing first 5 of {mappingData.recordCount ?? transformedData.length} records
           </p>
         )}
       </div>

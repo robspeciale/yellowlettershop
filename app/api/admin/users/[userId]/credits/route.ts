@@ -1,56 +1,39 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
-import { withAdmin } from '@/lib/admin/require-admin';
-import { addUserCredit, getUserCreditBalance } from '@/lib/admin/user-service';
-import { createServiceClient } from '@/utils/supabase/service';
-import type { AdminUser } from '@/lib/admin/types';
+import { NextResponse } from 'next/server'
+import { withAdmin } from '@/lib/admin/require-admin'
+import { createServiceClient } from '@/utils/supabase/service'
+import { id } from '@/lib/admin/history-contract'
+import { invalidRead, missingRecord, withStaffHistory } from '@/lib/admin/history-access'
+import { hasAccount } from '@/lib/admin/account-profile'
+import { creditHistory } from '@/lib/admin/credit-history'
+import { addUserCredit } from '@/lib/admin/credit-entry'
+import { entryRequest } from '@/lib/admin/credit-contract'
+import { historyHeaders, noCache } from '@/lib/orders/history-page'
 
-export const GET = withAdmin(async (request: NextRequest, admin: AdminUser) => {
-  const userId = new URL(request.url).pathname.split('/').at(-2)!;
-  const supabase = createServiceClient();
+export const GET = withStaffHistory(async (_request,url)=>{
+  const key=id.safeParse(url.pathname.split('/').at(-2))
+  if (!key.success || url.search) return invalidRead()
+  const db=createServiceClient()
+  if (!await hasAccount(db,key.data)) return missingRecord()
+  const data=await creditHistory(db,key.data)
+  if (!data) throw Error('Credit history unavailable')
+  return NextResponse.json({data})
+})
 
-  const [balance, historyRes] = await Promise.all([
-    getUserCreditBalance(userId),
-    supabase.from('user_credits').select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(50),
-  ]);
-
-  return NextResponse.json({
-    data: { balance, history: historyRes.data ?? [] },
-  });
-});
-
-export const POST = withAdmin(async (request: NextRequest, admin: AdminUser) => {
-  const userId = new URL(request.url).pathname.split('/').at(-2)!;
-  const body = await request.json();
-
-  const schema = z.object({
-    amount: z.number(),
-    type: z.enum(['credit', 'debit', 'refund_credit', 'promotional', 'adjustment']),
-    description: z.string().min(1).max(500),
-    referenceId: z.string().optional(),
-    referenceType: z.string().optional(),
-  });
-
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: 'Invalid input', details: parsed.error.flatten() },
-      { status: 400 }
-    );
+export const POST=withAdmin(async (request,admin)=>{
+  const url=new URL(request.url)
+  const key=id.safeParse(url.pathname.split('/').at(-2))
+  const headers=historyHeaders(request,admin.userId)
+  const review=()=>NextResponse.json({error:'Check the account and activity log before another adjustment.'},
+    {status:409,headers:noCache})
+  if (!headers)return review()
+  const input=entryRequest.safeParse(await request.json().catch(()=>null))
+  if (!input.success || !key.success || url.search) {
+    return NextResponse.json({error:'Invalid account adjustment.'},{status:400,headers})
   }
-
-  const credit = await addUserCredit(
-    userId,
-    parsed.data.amount,
-    parsed.data.type,
-    parsed.data.description,
-    admin.userId,
-    parsed.data.referenceId,
-    parsed.data.referenceType
-  );
-
-  return NextResponse.json({ data: credit }, { status: 201 });
-});
+  try {
+    const receipt=await addUserCredit(createServiceClient(),key.data,input.data,admin.userId)
+    return receipt ? NextResponse.json({data:receipt},{status:201,headers}) : review()
+  } catch {
+    return review()
+  }
+})

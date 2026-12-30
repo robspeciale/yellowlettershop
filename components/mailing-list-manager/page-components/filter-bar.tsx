@@ -1,82 +1,74 @@
-'use client';
+'use client'
 
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Filter, SlidersHorizontal, X } from 'lucide-react';
-import { FilterDropdown } from './filter-dropdown';
-import { SortByDropdown } from './sort-by-dropdown';
-import type { FilterState } from '@/hooks/filters/use-mailing-list-manager/useListFilters';
+import { useState } from 'react'
+import { SlidersHorizontal, Tag, X } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { FilterChoices } from './advanced-search/MailingListSection'
+import { selectClass } from './advanced-search/CollapsibleSection'
+import { FilterDropdown } from './filter-dropdown'
+import { SortByDropdown } from './sort-by-dropdown'
+import type { ListManager } from '@/hooks/filters/use-mailing-list-manager/useMailingListManager'
 
-interface FilterBarProps {
-  searchQuery: string;
-  onSearchChange: (query: string) => void;
-  onClearFilters: () => void;
-  hasActiveFilters: boolean;
-  showAdvancedSearch: boolean;
-  onToggleAdvancedSearch: () => void;
-  sortBy: { column: string; direction: 'asc' | 'desc' };
-  onSortByChange: (column: string) => void;
-  filterState: FilterState;
-  onFilterChange: (filterType: keyof FilterState, value: any) => void;
-  onQuickAction: (action: string) => void;
-  availableTags: Array<{ id: string; name: string }>;
-}
-
-export const FilterBar = ({
-  searchQuery,
-  onSearchChange,
-  onClearFilters,
-  hasActiveFilters,
-  showAdvancedSearch,
-  onToggleAdvancedSearch,
-  sortBy,
-  onSortByChange,
-  filterState,
-  onFilterChange,
-  onQuickAction,
-  availableTags,
-}: FilterBarProps) => {
+export function FilterBar({ filters, tags, tagsVerified }: Pick<ListManager, 'filters' | 'tags' | 'tagsVerified'>) {
+  const [quick, setQuick] = useState(false)
+  const { advancedSearchOpen, advancedSearchCriteria: criteria, filterState: { dateRange } } = filters
+  const chosen = criteria.tagFilter
+  const tagCount = chosen.tags.length
+  const open = quick && !advancedSearchOpen && tagsVerified
+  const advancedCount = criteria.columnFilters.length + (criteria.listFilter?.length ?? 0) +
+    Number(!!criteria.mailingHistoryFilter) + Number(!!criteria.recordCountFilter)
   return (
-    <div className='flex flex-wrap items-center gap-2'>
-      <div className='relative flex-grow sm:flex-grow-0 sm:w-64'>
-        <Input
-          placeholder='Search...'
-          value={searchQuery}
-          onChange={(e) => onSearchChange(e.target.value)}
-          className='pl-8'
-        />
-        <Filter className='absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground' />
-      </div>
-
-      <div className='flex items-center gap-2'>
-        <FilterDropdown
-          selectedFilters={filterState}
-          onFilterChange={onFilterChange}
-          onQuickAction={onQuickAction}
-          availableTags={availableTags}
-        />
-        <SortByDropdown 
-          sortBy={sortBy} 
-          onSortChange={onSortByChange} 
-        />
-        <Button
-          variant={showAdvancedSearch ? 'secondary' : 'outline'}
-          onClick={onToggleAdvancedSearch}
-        >
-          <SlidersHorizontal className='mr-2 h-4 w-4' />
-          Advanced Search
+    <div className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="grid min-w-0 flex-auto gap-1 text-sm font-medium sm:max-w-sm">
+          Search lists by name
+          <Input value={filters.searchQuery} onChange={event => filters.setSearchQuery(event.target.value)}
+            placeholder="Enter a list name" />
+        </label>
+        <FilterDropdown dateRange={dateRange} onChange={value => filters.handleFilter('dateRange', value)} />
+        <SortByDropdown sortBy={filters.sortBy} onSortChange={filters.handleSort} />
+        {tagsVerified && !advancedSearchOpen && (tags.length > 0 || tagCount > 0) && (
+          <Button type="button" variant="outline" aria-expanded={open} onClick={() => setQuick(!quick)}>
+            <Tag aria-hidden className="mr-2 h-4 w-4" />
+            {tagCount ? 'Tags (' + tagCount + ', ' + chosen.matchType + ')' : 'Tags'}
+          </Button>
+        )}
+        <Button type="button" variant={advancedSearchOpen ? 'secondary' : 'outline'} aria-expanded={advancedSearchOpen}
+          onClick={() => { setQuick(false); filters.toggleAdvancedSearch() }}>
+          <SlidersHorizontal aria-hidden className="mr-2 h-4 w-4" />
+          Advanced Search{advancedCount ? ' (' + advancedCount + ')' : ''}
         </Button>
-        {hasActiveFilters && (
-          <Button
-            variant='ghost'
-            onClick={onClearFilters}
-            className='text-red-500 hover:text-red-600'
-          >
-            <X className='mr-2 h-4 w-4' />
-            Clear Filters
+        {filters.hasActiveFilters && (
+          <Button type="button" variant="ghost" onClick={filters.clearFilters}>
+            <X aria-hidden className="mr-2 h-4 w-4" /> Clear filters
           </Button>
         )}
       </div>
+      {open && (
+        <div className="max-w-md space-y-2 rounded-md border p-3">
+          <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
+            Match personal tags
+            <select className={selectClass} value={chosen.matchType}
+              onChange={event => filters.setAdvancedSearchCriteria({
+                ...criteria, tagFilter: { ...chosen, matchType: event.target.value === 'all' ? 'all' : 'any' },
+              })}>
+              <option value="any">Any selected tag</option>
+              <option value="all">All selected tags</option>
+            </select>
+          </label>
+          <FilterChoices kind="Tag" options={tags} selected={chosen.tags}
+            onChange={ids => filters.handleFilter('tags', ids)} />
+        </div>
+      )}
+      {dateRange !== 'all-time' && (
+        <p className="text-sm text-muted-foreground">Dates use your local time. Day ranges include today.</p>
+      )}
+      {advancedCount > 0 && !advancedSearchOpen && (
+        <p className="text-sm text-muted-foreground">
+          Advanced filters are active. Reopen Advanced Search to review the conditions and limits.
+        </p>
+      )}
     </div>
-  );
-};
+  )
+}

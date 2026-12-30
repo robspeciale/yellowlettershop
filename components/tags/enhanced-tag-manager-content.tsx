@@ -1,717 +1,303 @@
-"use client"
+'use client'
 
-import { useState, useEffect, useCallback } from "react"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { toast } from "sonner"
-import {
-  Plus,
-  Search,
-  Edit3,
-  Trash2,
-  Tag,
-  Palette,
-  Users,
-  Eye,
-  EyeOff,
-  Grid,
-  List,
-  CheckSquare,
-  Square,
-  Download,
-  Upload,
-  MoreHorizontal,
-  Copy,
-  Merge,
-  TrendingUp,
-  AlertTriangle,
-  Filter,
-  X,
-  Hash,
-  BarChart3,
-  FileSpreadsheet,
-  Zap,
-  Target,
-  Activity
-} from "lucide-react"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { TagFormModal, TagData } from "@/components/tags/tag-form-modal"
-import { TagDeleteModal } from "@/components/tags/tag-delete-modal"
-import { BulkTagDeleteModal } from "@/components/tags/bulk-tag-delete-modal"
-import { DuplicateDetectionModal } from "@/components/tags/duplicate-detection-modal"
-import { TagAnalyticsModal } from "@/components/tags/tag-analytics-modal"
-import { TAG_CATEGORIES, getCategoryDisplayName } from "@/lib/constants/tag-categories"
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { LayoutGrid, List, Pencil, Plus, Tag } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { usePrivateAccount } from '@/components/auth/private-account'
+import { TAG_CATEGORIES, getCategoryDisplayName } from '@/lib/constants/tag-categories'
+import { confirmTag, readDirectory, saveTag } from '@/lib/tags/client'
+import { labelKey, type CountedTag, type NewTag, type TagEdit } from '@/lib/tags/contract'
+import { filterTags, type TagSort, type Usage } from '@/lib/tags/directory'
+import { newDraft, PrivateTagEditor, type TagDraft } from './private-tag-editor'
 
-// Enhanced tag interface with additional stats
-interface TagWithStats extends TagData {
-  count: number
-  usageFrequency: 'high' | 'medium' | 'low' | 'unused'
-  lastUsed?: string
-  filesCount: number
-  recentActivity: number
-}
-
-// Stats interface
-interface TagStats {
-  totalTags: number
-  categoriesCount: number
-  publicTags: number
-  unusedTags: number
-  averageUsage: number
-  mostUsedTag: string
-  duplicatesDetected: number
-}
+const pageSize = 12
+type View = { type: 'loading' | 'error' } | { type: 'ready'; tags: CountedTag[]; message?: string }
+type Change = { input: NewTag | TagEdit; id?: string }
 
 export default function EnhancedTagManagerContent() {
-  const [tags, setTags] = useState<TagWithStats[]>([])
-  const [filteredTags, setFilteredTags] = useState<TagWithStats[]>([])
-  const [searchQuery, setSearchQuery] = useState("")
-  const [selectedCategory, setSelectedCategory] = useState<string>("all")
-  const [selectedUsageFilter, setSelectedUsageFilter] = useState<string>("all")
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid")
-  const [showSystemTags, setShowSystemTags] = useState(true)
-  const [isLoading, setIsLoading] = useState(true)
-  const [stats, setStats] = useState<TagStats | null>(null)
-
-  // Pagination
-  const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage] = useState(12)
-
-  // Bulk operations state
-  const [bulkSelectMode, setBulkSelectMode] = useState(false)
-  const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set())
-
-  // Modal states
-  const [formModalOpen, setFormModalOpen] = useState(false)
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false)
-  const [bulkDeleteModalOpen, setBulkDeleteModalOpen] = useState(false)
-  const [duplicateModalOpen, setDuplicateModalOpen] = useState(false)
-  const [analyticsModalOpen, setAnalyticsModalOpen] = useState(false)
-  const [editingTag, setEditingTag] = useState<TagData | null>(null)
-  const [tagToDelete, setTagToDelete] = useState<TagData | null>(null)
-
-  // Fetch tags with enhanced stats
-  const fetchTags = useCallback(async () => {
+  const session = usePrivateAccount()
+  const [view, setView] = useState<View>({ type: 'loading' })
+  const [saving, setSaving] = useState(false)
+  const active = useRef<AbortController | null>(null)
+  const uncertain = useRef(false)
+  // Only this mounted, verified account owns the in-memory draft. A hidden
+  // editor leaves the DOM. A different login destroys this component.
+  const draft = useRef<TagDraft | undefined>(undefined)
+  const refresh = useCallback(async (change?: Change) => {
+    if (document.hidden || active.current || session.signal.aborted) return
+    const request = new AbortController()
+    active.current = request
+    const current = () => active.current === request && !session.signal.aborted && !document.hidden
+    const stop = () => request.abort()
+    session.signal.addEventListener('abort', stop, { once: true })
+    if (change) {
+      draft.current = undefined
+      uncertain.current = true
+      setSaving(true)
+    } else setView({ type: 'loading' })
+    const timeout = setTimeout(() => {
+      if (!current()) return
+      request.abort()
+      active.current = null
+      setSaving(false)
+      setView({ type: 'error' })
+    }, 15000)
     try {
-      setIsLoading(true)
-      const response = await fetch('/api/tags/enhanced-stats')
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          toast.error('Please log in to access tags')
-          return
-        }
-        throw new Error('Failed to fetch tags')
-      }
-
-      const data = await response.json()
-      setTags(data.tags || [])
-      setStats(data.stats || null)
-    } catch (error) {
-      console.error('Error fetching tags:', error)
-      toast.error('Failed to load tags')
-      setTags([])
+      const receipt = change && await saveTag(session, request.signal, change.input, change.id)
+      const tags = await readDirectory(session, request.signal)
+      if (!current()) return
+      if (receipt && !confirmTag(tags, receipt)) throw Error('Check saved tags')
+      const stale = draft.current?.tag && !confirmTag(tags, draft.current.tag)
+      if (stale) draft.current = undefined
+      const message = stale ? 'The tag changed elsewhere. Review the current version before editing again.'
+        : receipt ? 'Tag saved.' : uncertain.current
+        ? 'The last save was not confirmed. Check the saved tags before making another change.' : undefined
+      uncertain.current = false
+      setView({ type: 'ready', tags, message })
+    } catch {
+      if (current()) setView({ type: 'error' })
     } finally {
-      setIsLoading(false)
+      clearTimeout(timeout)
+      session.signal.removeEventListener('abort', stop)
+      if (active.current === request) {
+        active.current = null
+        if (!session.signal.aborted) setSaving(false)
+      }
     }
-  }, [])
+  }, [session])
 
   useEffect(() => {
-    fetchTags()
-  }, [fetchTags])
-
-  // Enhanced filtering
-  useEffect(() => {
-    let filtered = tags
-
-    // Search filter
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase()
-      filtered = filtered.filter(tag =>
-        tag.name.toLowerCase().includes(query) ||
-        tag.description?.toLowerCase().includes(query) ||
-        tag.category.toLowerCase().includes(query)
-      )
+    const cancel = () => {
+      active.current?.abort()
+      active.current = null
     }
-
-    // Category filter
-    if (selectedCategory !== 'all') {
-      filtered = filtered.filter(tag => tag.category === selectedCategory)
-    }
-
-    // Usage frequency filter
-    if (selectedUsageFilter !== 'all') {
-      filtered = filtered.filter(tag => tag.usageFrequency === selectedUsageFilter)
-    }
-
-    setFilteredTags(filtered)
-    setCurrentPage(1) // Reset pagination when filters change
-  }, [tags, searchQuery, selectedCategory, selectedUsageFilter])
-
-  // Separate user and system tags for visual hierarchy
-  const userTags = filteredTags.filter(tag => !tag.is_system)
-  const systemTags = showSystemTags ? filteredTags.filter(tag => tag.is_system) : []
-
-  // Pagination logic (use all filtered tags for now, we'll separate visually)
-  const totalPages = Math.ceil(filteredTags.length / itemsPerPage)
-  const startIndex = (currentPage - 1) * itemsPerPage
-  const endIndex = startIndex + itemsPerPage
-  const paginatedTags = filteredTags.slice(startIndex, endIndex)
-
-  // Separate paginated tags into user and system for visual hierarchy
-  const paginatedUserTags = paginatedTags.filter(tag => !tag.is_system)
-  const paginatedSystemTags = showSystemTags ? paginatedTags.filter(tag => tag.is_system) : []
-
-  // Bulk operations
-  const handleTagSelect = (tagId: string, selected: boolean) => {
-    setSelectedTags(prev => {
-      const newSet = new Set(prev)
-      if (selected) {
-        newSet.add(tagId)
-      } else {
-        newSet.delete(tagId)
-      }
-      return newSet
-    })
-  }
-
-  const handleSelectAll = () => {
-    const allTagIds = paginatedTags.map(tag => tag.id)
-    setSelectedTags(new Set(allTagIds))
-  }
-
-  const handleClearSelection = () => {
-    setSelectedTags(new Set())
-  }
-
-  const handleBulkDelete = () => {
-    if (selectedTags.size === 0) return
-    setBulkDeleteModalOpen(true)
-  }
-
-  const handleConfirmBulkDelete = async () => {
-    if (selectedTags.size === 0) return
-
-    try {
-      // Execute delete requests and check responses
-      const deletePromises = Array.from(selectedTags).map(async (tagId) => {
-        const response = await fetch(`/api/tags/${tagId}`, { method: 'DELETE' })
-        const result = await response.json()
-        return { tagId, success: response.ok, error: result.error }
+    function visibility() {
+      if (!document.hidden) return void refresh()
+      cancel()
+      flushSync(() => {
+        setSaving(false)
+        setView({ type: 'loading' })
       })
-
-      const results = await Promise.all(deletePromises)
-
-      // Count successful and failed deletions
-      const successful = results.filter(r => r.success)
-      const failed = results.filter(r => !r.success)
-
-      // Show appropriate messages
-      if (successful.length > 0) {
-        toast.success(`Deleted ${successful.length} tag${successful.length !== 1 ? 's' : ''}`)
-      }
-
-      if (failed.length > 0) {
-        // Check if failures were due to system tags
-        const systemTagErrors = failed.filter(r => r.error === 'Cannot delete system tags')
-        const otherErrors = failed.filter(r => r.error !== 'Cannot delete system tags')
-
-        if (systemTagErrors.length > 0) {
-          toast.error(`Cannot delete ${systemTagErrors.length} system tag${systemTagErrors.length !== 1 ? 's' : ''}`)
-        }
-
-        if (otherErrors.length > 0) {
-          toast.error(`Failed to delete ${otherErrors.length} tag${otherErrors.length !== 1 ? 's' : ''}`)
-        }
-      }
-
-      setSelectedTags(new Set())
-      setBulkDeleteModalOpen(false)
-      fetchTags()
-    } catch (error) {
-      console.error('Bulk delete error:', error)
-      toast.error('Failed to delete tags')
     }
-  }
-
-  const handleRemoveFromBulkDelete = (tagId: string) => {
-    setSelectedTags(prev => {
-      const newSet = new Set(prev)
-      newSet.delete(tagId)
-      return newSet
-    })
-  }
-
-  // Tag operations
-  const handleCreateTag = () => {
-    setEditingTag(null)
-    setFormModalOpen(true)
-  }
-
-  const handleEditTag = (tag: TagData) => {
-    setEditingTag(tag)
-    setFormModalOpen(true)
-  }
-
-  const handleDeleteTag = (tag: TagData) => {
-    setTagToDelete(tag)
-    setDeleteModalOpen(true)
-  }
-
-  const handleConfirmDelete = async () => {
-    if (!tagToDelete) return
-
-    try {
-      const response = await fetch(`/api/tags/${tagToDelete.id}`, {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.error || 'Failed to delete tag')
-      }
-
-      toast.success('Tag deleted successfully')
-      setDeleteModalOpen(false)
-      setTagToDelete(null)
-      fetchTags()
-    } catch (error) {
-      console.error('Error deleting tag:', error)
-      toast.error(`Failed to delete tag: ${error instanceof Error ? error.message : String(error)}`)
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('focus', visibility)
+    void refresh()
+    return () => {
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('focus', visibility)
+      cancel()
     }
-  }
+  }, [refresh])
 
-  const handleModalSuccess = () => {
-    fetchTags()
-  }
-
-  // Utility functions
-  const getVisibilityIcon = (visibility: string) => {
-    switch (visibility) {
-      case 'public':
-        return <Eye className="h-4 w-4 text-green-600" />
-      case 'private':
-        return <EyeOff className="h-4 w-4 text-yellow-600" />
-      case 'system':
-        return <Tag className="h-4 w-4 text-blue-600" />
-      default:
-        return <EyeOff className="h-4 w-4 text-gray-600" />
-    }
-  }
-
-  const getUsageFrequencyColor = (frequency: string) => {
-    switch (frequency) {
-      case 'high':
-        return 'text-green-600 bg-green-50'
-      case 'medium':
-        return 'text-blue-600 bg-blue-50'
-      case 'low':
-        return 'text-yellow-600 bg-yellow-50'
-      case 'unused':
-        return 'text-red-600 bg-red-50'
-      default:
-        return 'text-gray-600 bg-gray-50'
-    }
-  }
-
-  // Helper function to render tag cards
-  const renderTagCard = (tag: TagWithStats, isSystemTag = false) => (
-    <Card
-      key={tag.id}
-      className={`hover:shadow-md transition-shadow border-l-4 ${
-        isSystemTag ? 'opacity-70 bg-gray-50/50' : ''
-      }`}
-      style={{ borderLeftColor: tag.color }}
-    >
-      <CardContent className="p-4">
-        <div className="flex items-start justify-between">
-          {bulkSelectMode && (
-            <div className="flex items-center mr-3">
-              <input
-                type="checkbox"
-                checked={selectedTags.has(tag.id)}
-                onChange={(e) => handleTagSelect(tag.id, e.target.checked)}
-                className="rounded"
-              />
-            </div>
-          )}
-
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <div
-              className="w-4 h-4 rounded-full border-2 flex-shrink-0"
-              style={{ backgroundColor: tag.color, borderColor: tag.color }}
-            />
-            <div className="min-w-0 flex-1">
-              <h3 className="font-semibold truncate text-sm" style={{ color: tag.color }}>
-                {tag.name}
-              </h3>
-              {tag.description && (
-                <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                  {tag.description}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => handleEditTag(tag)}>
-                <Edit3 className="mr-2 h-4 w-4" />
-                Edit
-              </DropdownMenuItem>
-              {!tag.is_system && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => handleDeleteTag(tag)} className="text-destructive">
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    Delete
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-
-        <div className="flex items-center justify-between mt-3">
-          <div className="flex items-center gap-2">
-            <Badge variant="outline" className="text-xs">
-              {getCategoryDisplayName(tag.category)}
-            </Badge>
-            {tag.is_system && (
-              <Badge variant="outline" className="text-xs bg-blue-50 text-blue-600 border-blue-200">
-                System
-              </Badge>
-            )}
-            <Badge
-              className={`text-xs ${getUsageFrequencyColor(tag.usageFrequency)}`}
-              variant="outline"
-            >
-              {tag.usageFrequency}
-            </Badge>
-          </div>
-
-          <div className="flex items-center gap-1">
-            {getVisibilityIcon(tag.visibility)}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+  if (view.type === 'ready') return <Directory tags={view.tags} message={view.message}
+    saving={saving} onChange={refresh} restored={draft.current}
+    remember={value => { draft.current = value }} />
+  if (view.type === 'loading') return <p role="status">Checking your tags…</p>
+  return (
+    <div className="space-y-3">
+      <p role="alert">{uncertain.current
+        ? 'We could not confirm the save. Reload and check your tags before making another change.'
+        : 'Your tags are unavailable. Please check again.'}</p>
+      <Button variant="outline" onClick={() => void refresh()}>Reload tags</Button>
+    </div>
   )
+}
+
+function categoryName(value: string | null) {
+  if (!value) return 'Uncategorized'
+  return TAG_CATEGORIES.some(item => item === value) ? getCategoryDisplayName(value) : value
+}
+
+function mediaLabel(tag: CountedTag) {
+  if (tag.countStatus === 'ambiguous') return 'Shared name · count unknown'
+  if (tag.count === null) return 'Media count unavailable'
+  return tag.count + (tag.count === 1 ? ' personal media file' : ' personal media files')
+}
+
+const selectStyle = 'h-10 min-w-0 w-full rounded-md border border-input bg-background px-3 text-sm'
+type DirectoryProps = {
+  tags: CountedTag[]
+  message?: string
+  saving: boolean
+  restored?: TagDraft
+  remember: (draft?: TagDraft) => void
+  onChange: (change: Change) => Promise<void>
+}
+
+function Directory({ tags, saving, message, onChange, restored, remember }: DirectoryProps) {
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('')
+  const [usage, setUsage] = useState<Usage>('all')
+  const [sort, setSort] = useState<TagSort>('name')
+  const [layout, setLayout] = useState<'grid' | 'list'>('grid')
+  const [page, setPage] = useState(1)
+  const [editing, setEditing] = useState(restored)
+  const [duplicate, setDuplicate] = useState(false)
+  const categories = [...new Set(tags.flatMap(tag => tag.category ? [tag.category] : []))].sort()
+  const filtered = filterTags(tags, query, category, usage, sort)
+  const last = Math.ceil(filtered.length / pageSize)
+  const start = (page - 1) * pageSize
+  const rows = filtered.slice(start, start + pageSize)
+  const seen = new Set<string>()
+  const collisions = new Set<string>()
+  for (const tag of tags) {
+    const key = labelKey(tag.name)
+    if (seen.has(key)) collisions.add(key)
+    seen.add(key)
+  }
+
+  function reset() {
+    setPage(1)
+    setCategory('')
+    setUsage('all')
+    setQuery('')
+  }
+  function updateDraft(value?: TagDraft) {
+    setDuplicate(false)
+    setEditing(value)
+    remember(value)
+  }
+  function showEditor(tag: CountedTag | null) {
+    updateDraft(newDraft(tag))
+  }
+  async function save(input: NewTag | TagEdit) {
+    if ('name' in input && seen.has(labelKey(input.name))) {
+      setDuplicate(true)
+      return
+    }
+    await onChange({ input, id: editing?.tag?.id })
+    setEditing(undefined)
+    reset()
+  }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex flex-col space-y-4">
-        {/* Header */}
-        <div className="flex justify-between items-start">
-          <div>
-            <h1 className="text-3xl font-bold">Tag Management</h1>
-            <p className="text-muted-foreground mt-1">
-              Organize and manage your content tags with advanced features
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant={showSystemTags ? "default" : "outline"}
-              size="sm"
-              onClick={() => setShowSystemTags(!showSystemTags)}
-              className="gap-2"
-            >
-              <Hash className="h-4 w-4" />
-              {showSystemTags ? 'Hide' : 'Show'} System Tags
-            </Button>
-            <Button variant="outline" size="sm">
-              <Upload className="h-4 w-4 mr-2" />
-              Import
-            </Button>
-            <Button variant="outline" size="sm">
-              <Download className="h-4 w-4 mr-2" />
-              Export
-            </Button>
-            <Button onClick={handleCreateTag} className="gap-2">
-              <Plus className="h-4 w-4" />
-              Create Tag
-            </Button>
-          </div>
+    <div className="min-w-0 space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight">Tag Manager</h1>
+          <p className="max-w-xl text-sm text-muted-foreground">
+            Organize your personal tags. Counts show personal media files with a matching name.
+            These counts exclude mailing lists and recipients.
+          </p>
         </div>
-
-        {/* Search and Filters */}
-        <div className="flex flex-col md:flex-row gap-4">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-            <Input
-              placeholder="Search tags by name, description, or category..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-
-          <div className="flex gap-2">
-            <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-              <SelectTrigger className="w-40">
-                <SelectValue placeholder="Category" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Categories</SelectItem>
-                {TAG_CATEGORIES.map(category => (
-                  <SelectItem key={category} value={category}>
-                    {getCategoryDisplayName(category)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={selectedUsageFilter} onValueChange={setSelectedUsageFilter}>
-              <SelectTrigger className="w-32">
-                <SelectValue placeholder="Usage" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Usage</SelectItem>
-                <SelectItem value="high">High</SelectItem>
-                <SelectItem value="medium">Medium</SelectItem>
-                <SelectItem value="low">Low</SelectItem>
-                <SelectItem value="unused">Unused</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        {/* Bulk Operations Toolbar */}
-        {bulkSelectMode && (
-          <div className="flex items-center justify-between p-4 bg-muted/50 rounded-lg border">
-            <div className="flex items-center gap-4">
-              <span className="text-sm font-medium">
-                {selectedTags.size} tag{selectedTags.size !== 1 ? 's' : ''} selected
-              </span>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={handleSelectAll}>
-                  Select All
-                </Button>
-                <Button size="sm" variant="outline" onClick={handleClearSelection}>
-                  Clear Selection
-                </Button>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="destructive"
-                onClick={handleBulkDelete}
-                disabled={selectedTags.size === 0}
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete Selected
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setBulkSelectMode(false)}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {/* Control Bar */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Button
-              variant={bulkSelectMode ? "default" : "outline"}
-              size="sm"
-              onClick={() => setBulkSelectMode(!bulkSelectMode)}
-            >
-              <CheckSquare className="h-4 w-4 mr-2" />
-              Bulk Select
-            </Button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setAnalyticsModalOpen(true)}
-            >
-              <BarChart3 className="h-4 w-4 mr-2" />
-              Analytics
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setDuplicateModalOpen(true)}
-            >
-              <Copy className="h-4 w-4 mr-2" />
-              Find Duplicates
-            </Button>
-          </div>
-        </div>
+        <Button onClick={() => showEditor(null)} disabled={saving}>
+          <Plus className="mr-2 h-4 w-4" aria-hidden="true" />Create tag
+        </Button>
       </div>
-
-      {/* Tags Content */}
-      <div className="space-y-6">
-        {isLoading ? (
-          <div className="text-center py-12">
-            <div className="text-muted-foreground">Loading tags...</div>
+      {message && <p role="status" className="text-sm">{message}</p>}
+      {tags.some(tag => tag.countStatus === 'unavailable') && (
+        <p role="alert" className="text-sm">We could not verify all media files. Counts are unavailable.</p>
+      )}
+      {collisions.size > 0 && <p role="alert" className="text-sm">
+        Some names match more than one tag. Edits to those tags are paused until the names can be verified.
+      </p>}
+      {tags.length > 0 && (
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr]">
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="tag-find">Search tags</Label>
+            <Input id="tag-find" type="search" placeholder="Name, description or category" value={query}
+              onChange={event => { setQuery(event.target.value); setPage(1) }} />
           </div>
-        ) : filteredTags.length === 0 ? (
-          <div className="text-center py-12">
-            <Tag className="mx-auto h-12 w-12 text-muted-foreground" />
-            <h3 className="mt-2 text-sm font-semibold text-gray-900">No tags found</h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {searchQuery || selectedCategory !== 'all' || selectedUsageFilter !== 'all'
-                ? 'Try adjusting your search or filters'
-                : 'Get started by creating your first tag'}
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="tag-group">Category</Label>
+            <select id="tag-group" className={selectStyle} value={category}
+              onChange={event => { setCategory(event.target.value); setPage(1) }}>
+              <option value="">All categories</option>
+              {categories.map(name => <option key={name} value={name}>{categoryName(name)}</option>)}
+            </select>
+          </div>
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="tag-usage">Media files</Label>
+            <select id="tag-usage" className={selectStyle} value={usage}
+              onChange={event => { setUsage(event.target.value as Usage); setPage(1) }}>
+              <option value="all">All tags</option>
+              <option value="with">Matching files</option>
+              <option value="without">No matching files</option>
+              <option value="unknown">Count unknown</option>
+            </select>
+          </div>
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="tag-sort">Sort by</Label>
+            <select id="tag-sort" className={selectStyle} value={sort}
+              onChange={event => { setSort(event.target.value as TagSort); setPage(1) }}>
+              <option value="name">Name</option>
+              <option value="files">Most files</option>
+              <option value="newest">Newest</option>
+            </select>
+          </div>
+        </div>
+      )}
+
+      {tags.length === 0 ? (
+        <Card>
+          <CardContent className="space-y-2 py-8 text-center">
+            <Tag aria-hidden="true" className="mx-auto h-6 w-6 text-muted-foreground" />
+            <h2 className="font-semibold">No personal tags yet</h2>
+            <p className="text-sm text-muted-foreground">Create your first tag to organize your files.</p>
+          </CardContent>
+        </Card>
+      ) : filtered.length === 0 ? (
+        <div className="space-y-3">
+          <p role="status">No matching tags.</p>
+          <Button variant="outline" onClick={reset}>Clear filters</Button>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p role="status" className="text-sm text-muted-foreground">
+              Showing {start + 1} to {start + rows.length} of {filtered.length} tags
             </p>
+            <div className="flex gap-1" role="group" aria-label="Tag layout">
+              <Button variant="outline" size="sm" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}>
+                <LayoutGrid className="mr-1 h-4 w-4" aria-hidden="true" />Grid
+              </Button>
+              <Button variant="outline" size="sm" aria-pressed={layout === 'list'} onClick={() => setLayout('list')}>
+                <List className="mr-1 h-4 w-4" aria-hidden="true" />List
+              </Button>
+            </div>
           </div>
-        ) : viewMode === "grid" ? (
-          <div className="space-y-6">
-            {/* User Tags Section */}
-            {paginatedUserTags.length > 0 && (
-              <div>
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  {paginatedUserTags.map(tag => renderTagCard(tag, false))}
-                </div>
-              </div>
-            )}
-
-            {/* System Tags Section */}
-            {paginatedSystemTags.length > 0 && (
-              <div>
-                {paginatedUserTags.length > 0 && (
-                  <div className="border-t border-gray-200 pt-6">
-                    <div className="flex items-center gap-2 mb-4">
-                      <Hash className="h-4 w-4 text-gray-500" />
-                      <h3 className="text-sm font-medium text-gray-700">System Tags</h3>
-                      <Badge variant="outline" className="text-xs text-gray-500">
-                        {paginatedSystemTags.length}
-                      </Badge>
+          <ul className={layout === 'grid' ? 'grid gap-4 md:grid-cols-2 xl:grid-cols-3' : 'space-y-2'}>
+            {rows.map(tag => (
+              <li key={tag.id} className="min-w-0">
+                <Card className="h-full">
+                  <CardContent className={layout === 'grid' ? 'flex h-full flex-col gap-3 p-4'
+                    : 'flex flex-wrap items-center gap-3 p-4'}>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border"
+                          style={{ backgroundColor: tag.color ?? 'transparent' }} />
+                        <h2 className="min-w-0 break-words font-semibold">{tag.name}</h2>
+                      </div>
+                      <p className="break-words text-xs text-muted-foreground">{categoryName(tag.category)}</p>
+                      {tag.description && <p className="break-words text-sm">{tag.description}</p>}
                     </div>
-                  </div>
-                )}
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  {paginatedSystemTags.map(tag => renderTagCard(tag, true))}
-                </div>
-              </div>
-            )}
-
-            {/* No tags message */}
-            {paginatedUserTags.length === 0 && paginatedSystemTags.length === 0 && (
-              <div className="text-center py-12">
-                <Tag className="mx-auto h-12 w-12 text-muted-foreground" />
-                <h3 className="mt-2 text-sm font-semibold text-gray-900">No tags found</h3>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {searchQuery || selectedCategory !== 'all' || selectedUsageFilter !== 'all'
-                    ? 'Try adjusting your search or filters'
-                    : 'Get started by creating your first tag'}
-                </p>
-              </div>
-            )}
-          </div>
-        ) : (
-          // List view would go here - simplified for now
-          <div className="text-center py-12">
-            <p className="text-muted-foreground">List view coming soon...</p>
-          </div>
-        )}
-
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">
-                Showing {startIndex + 1} to {Math.min(endIndex, filteredTags.length)} of {filteredTags.length} tags
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                disabled={currentPage === 1}
-              >
-                Previous
-              </Button>
-
-              <div className="flex items-center gap-1">
-                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                  const pageNumber = i + 1
-                  return (
-                    <Button
-                      key={pageNumber}
-                      variant={currentPage === pageNumber ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => setCurrentPage(pageNumber)}
-                    >
-                      {pageNumber}
-                    </Button>
-                  )
-                })}
-              </div>
-
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                disabled={currentPage === totalPages}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Modals */}
-      <TagFormModal
-        isOpen={formModalOpen}
-        onClose={() => setFormModalOpen(false)}
-        editingTag={editingTag}
-        onSuccess={handleModalSuccess}
-      />
-
-      <TagDeleteModal
-        isOpen={deleteModalOpen}
-        onClose={() => setDeleteModalOpen(false)}
-        tagToDelete={tagToDelete}
-        onConfirm={handleConfirmDelete}
-      />
-
-      <BulkTagDeleteModal
-        isOpen={bulkDeleteModalOpen}
-        onClose={() => setBulkDeleteModalOpen(false)}
-        tags={Array.from(selectedTags).map(id => tags.find(tag => tag.id === id)).filter(Boolean) as TagWithStats[]}
-        onConfirm={handleConfirmBulkDelete}
-        onRemoveTag={handleRemoveFromBulkDelete}
-      />
-
-      <DuplicateDetectionModal
-        isOpen={duplicateModalOpen}
-        onClose={() => setDuplicateModalOpen(false)}
-        tags={tags}
-        onMergeComplete={handleModalSuccess}
-      />
-
-      <TagAnalyticsModal
-        isOpen={analyticsModalOpen}
-        onClose={() => setAnalyticsModalOpen(false)}
-        tags={tags}
-      />
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-sm text-muted-foreground">{mediaLabel(tag)}</p>
+                      <Button size="sm" variant="outline" aria-label={'Edit ' + tag.name}
+                        disabled={saving || collisions.has(labelKey(tag.name))} onClick={() => showEditor(tag)}>
+                        <Pencil aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Edit
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </li>
+            ))}
+          </ul>
+          {last > 1 && (
+            <nav aria-label="Tag pages" className="flex flex-wrap items-center justify-center gap-3">
+              <Button variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+              <span className="text-sm">Page {page} of {last}</span>
+              <Button variant="outline" disabled={page >= last} onClick={() => setPage(page + 1)}>Next</Button>
+            </nav>
+          )}
+        </>
+      )}
+      {editing !== undefined && <PrivateTagEditor draft={editing} update={updateDraft} busy={saving} duplicate={duplicate}
+        close={() => updateDraft()} save={save} />}
     </div>
   )
 }

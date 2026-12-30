@@ -28,7 +28,8 @@ export function buildTokenContext(recipient: RecipientDTO, sender: SenderInput):
       address_line_1: s(recipient.addressLine1),
       address_line_2: s(recipient.addressLine2),
       mailing_address: s(recipient.addressLine1),
-      property_address: s(recipient.addressLine1),
+      // Mailing and property addresses have different sources. No verified
+      // property field is available in a preview or an order snapshot yet.
       city: s(recipient.city),
       state: s(recipient.state),
       zip_code: s(recipient.zipCode),

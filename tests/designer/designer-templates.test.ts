@@ -45,4 +45,29 @@ describe('createDesignerDocument — format assignment + coord remap', () => {
     assert.ok(greeting)
     assert.equal((greeting as { content?: string }).content, 'Dear {{first_name}},')
   })
+
+  it('fits both sides directly to the chosen canvas and holds unknown templates', () => {
+    for (const formatId of ['postcard_4x6', 'postcard_6x9', 'postcard_6x11', 'letter_8_5x11'] as const) {
+      for (const orientation of ['portrait', 'landscape'] as const) {
+        const target = canvasSizePx(formatId, orientation)
+        for (const template of DESIGN_TEMPLATES) {
+          const doc = createDesignerDocument(template.id, { formatId, orientation })
+          assert.equal(doc.formatId, formatId)
+          assert.equal(doc.orientation, orientation)
+          for (const page of ['front', 'back'] as const) {
+            assert.equal(doc.pages[page].length, template.pages[page].length)
+            doc.pages[page].forEach((element, index) => {
+              const original = template.pages[page][index]
+              assert.equal(element.id, original.id)
+              assert.ok(Math.abs(element.x - original.x * target.width / 862) < 1e-8)
+              assert.ok(Math.abs(element.y - original.y * target.height / 1112) < 1e-8)
+            })
+          }
+        }
+      }
+    }
+    for (const value of ['missing', '', 'constructor', 'toString']) {
+      assert.throws(() => createDesignerDocument(value), /template/i)
+    }
+  })
 })

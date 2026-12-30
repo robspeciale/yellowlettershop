@@ -1,163 +1,63 @@
-import type {
-  AdvancedSearchCriteria,
-  MailingHistoryFilter,
-  RecordCountFilter,
-  SupabaseListWithJoins,
-  TagInput,
-} from './types';
+import type { AdvancedSearchCriteria, SupabaseListWithJoins } from './types'
 
-// --------- Filtering helpers (operate on raw snake_case lists) ---------
-function getLastMailDate(list: SupabaseListWithJoins): Date | null {
-  const campaigns = list.campaigns;
-  if (!campaigns || campaigns.length === 0) return null;
-  let latest: Date | null = null;
-  for (const c of campaigns) {
-    const dateStr: string | undefined =
-      c.sent_at || c.completed_at || c.scheduled_at || c.created_at;
-    if (!dateStr) continue;
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime()) && (!latest || d > latest)) latest = d;
+const operators = new Set(['contains', 'equals', 'not_equals'])
+const normalized = (value: string) => value.trim().normalize('NFC').toLowerCase()
+
+// An invalid condition must never broaden an OR search. Even an old
+// never-mailed condition requires printer evidence that lists cannot provide.
+export function filterProblem(criteria: AdvancedSearchCriteria): string | null {
+  if (criteria.mailingHistoryFilter) return 'Remove the unavailable mailing history filter to see lists.'
+  if (!['AND', 'OR'].includes(criteria.logicalOperator)) return 'Choose how the conditions should match.'
+  if (criteria.columnFilters.some(item => item.column !== 'name' || !operators.has(item.operator) ||
+      !item.value.trim())) return 'Complete or remove each list name filter.'
+  if (criteria.tagFilter?.tags.length && !['any', 'all'].includes(criteria.tagFilter.matchType)) {
+    return 'Choose how the tags should match.'
   }
-  return latest;
-}
-
-function applyMailingHistory(
-  list: SupabaseListWithJoins,
-  filter: MailingHistoryFilter
-): boolean {
-  const lastMailDate = getLastMailDate(list);
-  const now = new Date();
-  switch (filter.type) {
-    case 'not_mailed':
-      return lastMailDate === null;
-    case 'in_last': {
-      const days = filter.days ?? 0;
-      const threshold = new Date(now);
-      threshold.setDate(threshold.getDate() - days);
-      return !!lastMailDate && lastMailDate >= threshold;
+  const limit = criteria.recordCountFilter
+  if (!limit) return null
+  if (limit.type === 'range') {
+    const [lower, upper] = limit.range ?? [NaN, NaN]
+    if (!Number.isSafeInteger(lower) || !Number.isSafeInteger(upper) || lower < 0 || upper < lower) {
+      return 'Use whole record counts from zero up. The maximum must be at least the minimum.'
     }
-    case 'more_than': {
-      const days = filter.days ?? 0;
-      const threshold = new Date(now);
-      threshold.setDate(threshold.getDate() - days);
-      return !!lastMailDate && lastMailDate < threshold;
-    }
-    case 'between_dates': {
-      const start = filter.startDate ? new Date(filter.startDate) : null;
-      const end = filter.endDate ? new Date(filter.endDate) : null;
-      return (
-        !!lastMailDate &&
-        !!start &&
-        !!end &&
-        lastMailDate >= start &&
-        lastMailDate <= end
-      );
-    }
-    default:
-      return true;
+    return null
   }
+  if ((limit.type !== 'top' && limit.type !== 'random') || !Number.isSafeInteger(limit.count) ||
+      (limit.count ?? 0) < 1) return 'Enter a whole number of lists greater than zero.'
+  return null
 }
 
-function applyRecordCountRange(
-  list: SupabaseListWithJoins,
-  recordCountFilter: RecordCountFilter | null
-): boolean {
-  if (
-    !recordCountFilter ||
-    recordCountFilter.type !== 'range' ||
-    !recordCountFilter.range
-  )
-    return true;
-  const [a, b] = recordCountFilter.range;
-  const start = Math.min(a, b);
-  const end = Math.max(a, b);
-  const count = list.record_count ?? 0;
-  return count >= start && count <= end;
-}
-
-function getTagIdsFromRaw(list: SupabaseListWithJoins): string[] {
-  const raw = list.tags;
-  if (!raw || !Array.isArray(raw)) return [];
-  return raw
-    .map((t: TagInput) => {
-      if ('tag' in t && t.tag && typeof t.tag === 'object' && 'id' in t.tag) {
-        return String(t.tag.id);
-      }
-      return String(t.id);
-    })
-    .filter(Boolean);
+function tagIds(list: SupabaseListWithJoins) {
+  const result = new Set<string>()
+  for (const value of list.tags ?? []) {
+    const tag = 'tag' in value ? value.tag : value
+    if (tag && typeof tag === 'object' && 'id' in tag && typeof tag.id === 'string') result.add(tag.id)
+  }
+  return result
 }
 
 export function applyAdvancedBooleanFilters(
-  list: SupabaseListWithJoins,
-  criteria: AdvancedSearchCriteria
+  list: SupabaseListWithJoins, criteria: AdvancedSearchCriteria,
 ): boolean {
-  const {
-    columnFilters,
-    tagFilter,
-    listFilter,
-    mailingHistoryFilter,
-    recordCountFilter,
-    logicalOperator,
-  } = criteria;
+  if (filterProblem(criteria)) return false
 
-  const columnBooleans = columnFilters.map((filter) => {
-    const value = (list as Record<string, unknown>)[filter.column];
-    if (value === undefined || value === null) return false;
-    const valueStr = String(value);
-    const compare = filter.value;
-    switch (filter.operator) {
-      case 'contains':
-        return valueStr.toLowerCase().includes(compare.toLowerCase());
-      case 'equals':
-        return valueStr.toLowerCase() === compare.toLowerCase();
-      case 'not_equals':
-        return valueStr.toLowerCase() !== compare.toLowerCase();
-      default:
-        return false;
-    }
-  });
-  const columnGroup =
-    columnBooleans.length === 0
-      ? true
-      : logicalOperator === 'AND'
-      ? columnBooleans.every(Boolean)
-      : columnBooleans.some(Boolean);
-
-  let tagGroup = true;
-  if (tagFilter && tagFilter.tags.length > 0) {
-    const listTagIds = getTagIdsFromRaw(list);
-    tagGroup =
-      tagFilter.matchType === 'any'
-        ? tagFilter.tags.some((id) => listTagIds.includes(id))
-        : tagFilter.tags.every((id) => listTagIds.includes(id));
+  const { columnFilters, tagFilter, listFilter, recordCountFilter, logicalOperator } = criteria
+  const tests = columnFilters.map(filter => {
+    const name = normalized(list.name)
+    const query = normalized(filter.value)
+    if (filter.operator === 'contains') return name.includes(query)
+    return filter.operator === 'equals' ? name === query : name !== query
+  })
+  if (tagFilter?.tags.length) {
+    const ids = tagIds(list)
+    const contains = (id: string) => ids.has(id)
+    tests.push(tagFilter.matchType === 'any' ? tagFilter.tags.some(contains) : tagFilter.tags.every(contains))
   }
-
-  let listSelectionGroup = true;
-  if (listFilter && listFilter.length > 0)
-    listSelectionGroup = listFilter.includes(list.id);
-
-  let mailingHistoryGroup = true;
-  if (mailingHistoryFilter)
-    mailingHistoryGroup = applyMailingHistory(list, mailingHistoryFilter);
-
-  const recordCountRangeGroup = applyRecordCountRange(list, recordCountFilter);
-
-  const active: boolean[] = [];
-  if (columnFilters.length > 0) active.push(columnGroup);
-  if (tagFilter && tagFilter.tags.length > 0) active.push(tagGroup);
-  if (listFilter && listFilter.length > 0) active.push(listSelectionGroup);
-  if (mailingHistoryFilter) active.push(mailingHistoryGroup);
-  if (
-    recordCountFilter &&
-    recordCountFilter.type === 'range' &&
-    recordCountFilter.range
-  )
-    active.push(recordCountRangeGroup);
-
-  return active.length === 0
-    ? true
-    : logicalOperator === 'AND'
-    ? active.every(Boolean)
-    : active.some(Boolean);
+  if (listFilter?.length) tests.push(listFilter.includes(list.id))
+  if (recordCountFilter?.type === 'range' && recordCountFilter.range) {
+    const count = list.record_count
+    const [lower, upper] = recordCountFilter.range
+    tests.push(count !== null && Number.isSafeInteger(count) && lower <= count && count <= upper)
+  }
+  return !tests.length || (logicalOperator === 'AND' ? tests.every(Boolean) : tests.some(Boolean))
 }

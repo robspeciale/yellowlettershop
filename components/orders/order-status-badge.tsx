@@ -2,16 +2,21 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 
 const STATUS_META: Record<string, { label: string; className: string }> = {
+  draft: { label: 'Draft', className: 'bg-gray-100 text-gray-700 border-gray-200' },
   submitted: { label: 'Submitted', className: 'bg-blue-100 text-blue-800 border-blue-200' },
   proof_ready: { label: 'Proof ready', className: 'bg-amber-100 text-amber-900 border-amber-200' },
   approved: { label: 'Approved', className: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
   processing: { label: 'Processing', className: 'bg-sky-100 text-sky-800 border-sky-200' },
   in_production: { label: 'In production', className: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
   mailed: { label: 'Mailed', className: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-  completed: { label: 'Completed', className: 'bg-emerald-600 text-white border-emerald-600' },
+  completed: { label: 'Delivered', className: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+  failed: { label: 'Failed', className: 'bg-red-100 text-red-800 border-red-200' },
+  review: { label: 'Needs review', className: 'bg-amber-100 text-amber-900 border-amber-200' },
   cancelled: { label: 'Cancelled', className: 'bg-gray-200 text-gray-700 border-gray-300' },
   rejected: { label: 'Proof rejected', className: 'bg-red-100 text-red-800 border-red-200' },
 }
+STATUS_META.proof_approved = STATUS_META.approved
+STATUS_META.shipped = STATUS_META.mailed
 
 export function orderStatusLabel(status: string): string {
   return STATUS_META[status]?.label ?? status.replace(/_/g, ' ')

@@ -57,12 +57,28 @@ describe('email templates', () => {
     assert.ok(t.html.includes('$123.45'))
     assert.ok(t.html.includes('https://yls.test/orders/abc-123'))
     assert.ok(t.text.includes('250'))
+    assert.match(t.subject, /received/i)
+    for (const body of [t.text, t.html]) {
+      assert.match(body, /temporary (?:card )?hold/i)
+      assert.match(body, /only after you approve the proof/i)
+      assert.ok(body.includes('$123.45') && body.includes('https://yls.test/orders/abc-123'))
+    }
+    assert.doesNotMatch([t.subject, t.html, t.text].join(' '),
+      /in motion|preparing your|proof is ready|print-accurate|on its way|has shipped|moving to production/i)
   })
 
   it('proof ready links to the order page', () => {
     const t = proofReadyEmail({ orderId: 'o1', shortId: 'O1', appUrl: 'https://yls.test' })
     assert.ok(/proof/i.test(t.subject))
     assert.ok(t.html.includes('https://yls.test/orders/o1'))
+    for (const body of [t.text, t.html]) {
+      assert.match(body, /review/i)
+      assert.match(body, /only after you approve the proof/i)
+      assert.match(body, /separate release/i)
+      assert.ok(body.includes('https://yls.test/orders/o1'))
+    }
+    assert.doesNotMatch([t.subject, t.html, t.text].join(' '),
+      /print-accurate|approved proof|payment received|ready for production|has shipped/i)
   })
 
   it('payment captured states the captured amount', () => {
@@ -73,6 +89,14 @@ describe('email templates', () => {
       appUrl: 'https://yls.test',
     })
     assert.ok(t.html.includes('$50.00'))
+    assert.match(t.subject, /payment received/i)
+    for (const body of [t.text, t.html]) {
+      assert.match(body, /approved the proof/i)
+      assert.match(body, /separate release/i)
+      assert.ok(body.includes('$50.00') && body.includes('https://yls.test/orders/o1'))
+    }
+    assert.doesNotMatch([t.subject, t.html, t.text].join(' '),
+      /moving to production|headed to production|in production|has shipped|on its way|in motion/i)
   })
 
   it('team invite includes team name and accept link', () => {

@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/service'
 import {
   evaluateRateLimit,
   rateLimitKey,
+  positiveCounter,
   type RateLimitDecision,
   type RateLimitFailureMode,
 } from './policy'
@@ -23,6 +24,9 @@ export async function checkRateLimit(
   windowSeconds: number,
   failureMode: RateLimitFailureMode = 'closed'
 ): Promise<RateLimitDecision> {
+  if (!positiveCounter(maxRequests) || !positiveCounter(windowSeconds)) {
+    return { allowed: false, remaining: 0 }
+  }
   const key = rateLimitKey(scope, identifier)
   const onError = (): RateLimitDecision =>
     evaluateRateLimit(0, maxRequests, failureMode)
@@ -32,13 +36,12 @@ export async function checkRateLimit(
       p_key: key,
       p_window_seconds: windowSeconds,
     })
-    if (error) {
-      console.error(`Rate limit store error for ${key}:`, error)
-      return onError()
-    }
-    return evaluateRateLimit(typeof data === 'number' ? data : 0, maxRequests, failureMode)
-  } catch (err) {
-    console.error(`Rate limit check failed for ${key}:`, err)
+    if (error) return onError()
+    // An invalid success response cannot establish a slot in either mode.
+    if (!positiveCounter(data)) return { allowed: false, remaining: 0 }
+    return evaluateRateLimit(data, maxRequests, failureMode)
+  } catch {
+    // Backend errors may contain account keys or private response details.
     return onError()
   }
 }

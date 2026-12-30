@@ -1,113 +1,40 @@
 import { createServiceClient } from '@/utils/supabase/service';
 import { logAdminAction } from './audit-logger';
-import { inlinePayments } from './order-service';
-import { netRevenue, type RevenueOrderRow } from './analytics-core';
-import type { AdminUserFilters } from './types';
-
-interface UserListResult {
-  users: Record<string, unknown>[];
-  total: number;
-  page: number;
-  limit: number;
-}
-
-export async function listUsers(filters: AdminUserFilters): Promise<UserListResult> {
-  const supabase = createServiceClient();
-  const page = filters.page ?? 1;
-  const limit = Math.min(filters.limit ?? 25, 100);
-  const offset = (page - 1) * limit;
-
-  let query = supabase
-    .from('user_profiles')
-    .select('*', { count: 'exact' });
-
-  if (filters.search) {
-    query = query.or(
-      `first_name.ilike.%${filters.search}%,last_name.ilike.%${filters.search}%`
-    );
-  }
-  if (filters.role) {
-    query = query.eq('role', filters.role);
-  }
-  if (filters.status) {
-    query = query.eq('account_status', filters.status);
-  }
-
-  const sortBy = filters.sortBy ?? 'created_at';
-  const sortOrder = filters.sortOrder === 'asc';
-  query = query.order(sortBy, { ascending: sortOrder }).range(offset, offset + limit - 1);
-
-  const { data, error, count } = await query;
-  if (error) throw new Error(`Failed to list users: ${error.message}`);
-
-  return { users: data ?? [], total: count ?? 0, page, limit };
-}
-
-export async function getUserDetail(userId: string): Promise<Record<string, unknown>> {
-  const supabase = createServiceClient();
-
-  // Orders are owned via created_by and carry their payment state inline
-  // (no payment_transactions table; `order_state` was replaced by `metadata`).
-  const [profileRes, ordersRes, notesRes, creditRes] = await Promise.all([
-    supabase.from('user_profiles').select('*').eq('user_id', userId).single(),
-    supabase.from('orders')
-      .select(
-        'id, status, metadata, submitted_at, created_at, created_by, total_cost, ' +
-          'payment_status, stripe_payment_intent_id, amount_captured, amount_refunded, ' +
-          'captured_at, refunded_at'
-      )
-      .eq('created_by', userId).order('created_at', { ascending: false }).limit(20),
-    supabase.from('user_notes').select('*')
-      .eq('user_id', userId).order('created_at', { ascending: false }).limit(50),
-    supabase.from('user_credits').select('*')
-      .eq('user_id', userId).order('created_at', { ascending: false }).limit(1),
-  ]);
-
-  if (profileRes.error) throw new Error(`User not found: ${profileRes.error.message}`);
-
-  // Get auth user data for email and last sign in
-  const { data: { users: authUsers } } = await supabase.auth.admin.listUsers({
-    page: 1,
-    perPage: 1,
-  });
-  const authUser = authUsers?.find((u: { id: string }) => u.id === userId);
-
-  const orders = (ordersRes.data ?? []) as unknown as Record<string, unknown>[];
-
-  return {
-    profile: profileRes.data,
-    email: authUser?.email ?? profileRes.data?.email ?? null,
-    lastSignIn: authUser?.last_sign_in_at ?? null,
-    emailConfirmed: authUser?.email_confirmed_at ?? null,
-    orders,
-    orderCount: orders.length,
-    payments: orders.flatMap((o) => inlinePayments(o)),
-    lifetimeValue: netRevenue(orders as unknown as RevenueOrderRow[]),
-    notes: notesRes.data ?? [],
-    creditBalance: creditRes.data?.[0]?.balance_after ?? 0,
-  };
-}
+import { id } from './history-contract'
+import { hasAccount, verifiedAccount } from './account-profile'
+import { creditHistory } from './credit-history'
+export { getUserDetail } from './account-history';
+export { listUsers } from './user-directory'
 
 export async function updateUserStatus(
   userId: string,
   status: 'active' | 'suspended' | 'banned',
   actorId: string,
-  reason?: string
+  reason?: string,
+  previousStatus?: 'active' | 'suspended' | 'banned'
 ): Promise<void> {
   const supabase = createServiceClient();
-
-  const { data: existing } = await supabase
+  if (!await verifiedAccount(supabase, userId)) throw new Error('Unverified account');
+  const { data: existing, error: readError } = await supabase
     .from('user_profiles')
-    .select('account_status')
+    .select('user_id,account_status')
     .eq('user_id', userId)
     .single();
+  if (readError || existing?.user_id !== userId || !existing.account_status ||
+      (previousStatus !== undefined && existing.account_status !== previousStatus)) {
+    throw new Error('Refresh the account');
+  }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('user_profiles')
     .update({ account_status: status, updated_at: new Date().toISOString() })
-    .eq('user_id', userId);
-
-  if (error) throw new Error(`Failed to update status: ${error.message}`);
+    .eq('user_id', userId)
+    .eq('account_status', existing.account_status)
+    .select('user_id,account_status')
+    .single();
+  if (error || data?.user_id !== userId || data.account_status !== status) {
+    throw new Error('Status change unconfirmed');
+  }
 
   await logAdminAction({
     actorId,
@@ -161,16 +88,20 @@ export async function resetUserPassword(
   const supabase = createServiceClient();
 
   // Get email from auth system (not user_profiles — that table has no email column)
-  const { data: { user: authUser } } = await supabase.auth.admin.getUserById(userId);
-  if (!authUser?.email) throw new Error('User email not found');
+  const account = await supabase.auth.admin.getUserById(userId);
+  const authUser = account.data?.user
+  if (account.error || authUser?.id !== userId || !authUser.email) throw new Error('Account unavailable');
 
-  // Trigger Supabase password reset email
-  const { error } = await supabase.auth.admin.generateLink({
+  // Generating a recovery link does not furnish an email delivery receipt.
+  const { data, error } = await supabase.auth.admin.generateLink({
     type: 'recovery',
     email: authUser.email,
   });
 
-  if (error) throw new Error(`Failed to send reset: ${error.message}`);
+  if (error || data.user?.id !== userId || data.user.email !== authUser.email ||
+      data.properties?.verification_type !== 'recovery' || !data.properties.action_link) {
+    throw new Error('Recovery request unconfirmed');
+  }
 
   await logAdminAction({
     actorId,
@@ -190,10 +121,12 @@ export async function addUserNote(
   const { data, error } = await supabase
     .from('user_notes')
     .insert({ user_id: userId, author_id: authorId, content })
-    .select()
+    .select('id,user_id,author_id,content')
     .single();
 
-  if (error) throw new Error(`Failed to add note: ${error.message}`);
+  if (error || !id.safeParse(data?.id).success || data?.user_id !== userId || data.author_id !== authorId || data.content !== content) {
+    throw new Error('Note unconfirmed')
+  }
 
   await logAdminAction({
     actorId: authorId,
@@ -202,87 +135,15 @@ export async function addUserNote(
     targetId: userId,
   });
 
-  return data;
+  return { id: data.id, user_id: data.user_id };
 }
 
-export async function getUserNotes(
-  userId: string,
-  limit = 50
-): Promise<Record<string, unknown>[]> {
-  const supabase = createServiceClient();
-
-  const { data, error } = await supabase
-    .from('user_notes')
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(limit);
-
-  if (error) throw new Error(`Failed to fetch notes: ${error.message}`);
-  return data ?? [];
-}
-
-export async function addUserCredit(
-  userId: string,
-  amount: number,
-  type: 'credit' | 'debit' | 'refund_credit' | 'promotional' | 'adjustment',
-  description: string,
-  actorId: string,
-  referenceId?: string,
-  referenceType?: string
-): Promise<Record<string, unknown>> {
-  const supabase = createServiceClient();
-
-  // Get current balance
-  const { data: lastCredit } = await supabase
-    .from('user_credits')
-    .select('balance_after')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .single();
-
-  const currentBalance = parseFloat(lastCredit?.balance_after ?? '0');
-  const balanceAfter = currentBalance + amount;
-
-  const { data, error } = await supabase
-    .from('user_credits')
-    .insert({
-      user_id: userId,
-      amount,
-      type,
-      description,
-      reference_id: referenceId ?? null,
-      reference_type: referenceType ?? null,
-      balance_after: balanceAfter,
-      created_by: actorId,
-    })
-    .select()
-    .single();
-
-  if (error) throw new Error(`Failed to add credit: ${error.message}`);
-
-  await logAdminAction({
-    actorId,
-    action: 'user_credit_added',
-    targetType: 'user',
-    targetId: userId,
-    newValue: { amount, type, description, balanceAfter },
-  });
-
-  return data;
-}
-
+// Retain the legacy balance helper for server readers. A missing account or
+// incomplete journal must never supply an opening balance for a new entry.
 export async function getUserCreditBalance(userId: string): Promise<number> {
-  const supabase = createServiceClient();
-
-  const { data } = await supabase
-    .from('user_credits')
-    .select('balance_after')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .single();
-
-  return parseFloat(data?.balance_after ?? '0');
+  const db = createServiceClient()
+  if (!await hasAccount(db, userId)) throw Error('Account unavailable')
+  const checked = await creditHistory(db, userId)
+  if (!checked || checked.hold==='receipt') throw Error('Credit history unavailable')
+  return checked.balance
 }

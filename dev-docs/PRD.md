@@ -5,7 +5,39 @@
 > Treat feature intent as valid, statuses/stack claims as unreliable.
 # **Product Requirements Document (PRD) — Yellow Letter Shop (YLS)**
 
-*Last Updated: April 2025*
+*Original baseline April 2025. Redstone and pilot requirements updated December 17, 2026.*
+
+The [master roadmap](../ylsbrain/knowledge/roadmap.md), [printer requirements](redstone-requirements.md) and [proof review controls](redstone-proof-review.md) govern this work. The active product is transactional. The pilot remains closed.
+
+### Primary local test order
+
+Use the [Yellow Letter test order](../tests/orders/README.md) first. Keep 4 x 6 checkout and payment tests as regressions.
+Start with an 8.5 × 11-inch portrait sheet of canary-yellow notepad paper or white paper.
+Follow the [internal quarter-fold instructions](redstone-requirements.md#yellow-letter-quarter-fold). Fold vertically first, then horizontally.
+The nominal result is 4.25 × 5.5 inches. Physical fit and supplier procedure remain unverified. Add no customer selector.
+Show **Ivory invitation envelope** with A6 selected by default.
+Each size preference shows the corresponding [substitution note](../tests/orders/README.md#local-checkout-preview).
+Change size only for a confirmed stockout and a confirmed available ivory alternative. Recheck the actual envelope layout.
+Hold unknown or insufficient stock and explicit size requirements for manual review. The local preview adds no public ordering option.
+The pilot remains closed. Defer Kim’s handoff drill. Keep production approval manual.
+
+### Separate local Check Letter case
+
+Use the [Check Letter specification](redstone-requirements.md#check-letter) only in the local proof exercise.
+Use an 8.5 × 11-inch sheet with a perforated sample check at the bottom and a windowed #10 envelope.
+Match the Yellow Letter retail price. Redstone owns the fold. Leave hardware, offsets and machine settings unconfigured.
+Require the pay line, recipient name and complete address to appear in the mock window at the expected positions.
+Reject covered or shifted fields. Use only void, non-negotiable fictional samples. Keep live ordering and release disabled.
+
+### Pilot validation and coverage
+
+Apply the [4 x 6 pilot policy](pilot-policy.md) before any older pricing or validation assumptions below.
+Include validation in the supervised mailing. Defer standalone validation, separate fees and credits.
+Reuse eligible checks first. Exclude fresh single addresses. Allow one approved new batch per draft across revisions.
+Stop the simulation at five batches or $20 total. Hold unknown costs and estimated losses for review.
+Do not start the AccuZIP testing month or spend money.
+Rob owns urgent incidents. Kim can hold, acknowledge, investigate, record notes and escalate through the restricted incident desk.
+Verify staffed coverage and delivery independently. Require separate authorization for customer access or live operation.
 
 ## **1. Project Overview**
 
@@ -97,6 +129,8 @@ The YLS platform aims to achieve the following core objectives:
   * Auto-fill preview mode using sample mailing list data and contact card information
   * Save drafts and reusable templates with template versioning
   * Support for letters, postcards, and envelopes
+  * Qualify the static 4 x 6 first. Require the accepted geometry, reserved areas and one supplied return address. Keep the list separate for Redstone's merge. Bind non-gloss stock and 4/1 or 4/4 to the approved quote. Use Rob's P&L postage.
+  * Apply the separate 5 x 7 and 6 x 11 guides. Prefer windowless A6 invitations. Recheck art for A7. Support flap customization and reserve matching-code clearance. Leave folds, matching, insertion and mailing to Redstone. Do not add fold guides.
 
 ### **3.5 Order Processing Workflow**
 
@@ -158,7 +192,7 @@ The YLS platform aims to achieve the following core objectives:
 
 * **Step 9: Payment Authorization**
   * Stripe integration with manual capture workflow
-  * Funds authorized but not captured until proof approval
+  * Capture after customer proof approval. Confirm capture before any proof preparation handoff. Require separate written approval before production.
   * Support for stored payment methods
 
 #### **Enhanced UX Features**
@@ -224,7 +258,10 @@ Configurable during order wizard with dynamic pricing:
 * **Approval Workflow**:
   * Customer review of generated proofs with annotation capability
   * Approve/Request Changes/Cancel options
-  * Approval triggers final payment capture; cancellation voids authorization
+  * A cancellation stops capture. Reconcile any existing hold or charge before another payment action.
+  * Keep an immutable reference for each customer approval. Match every supplier revision to that reference. Verify both faces, personalization, all postal marks and the approved list.
+  * Apply P0.9a–e in order. Require a matched current proof, current payment, production eligibility and explicit activation before any automatic A/B approval. Hold C/D for corrections and E for manual review. Rob must approve all external corrections.
+  * [Stage 3](redstone-proof-review.md#local-exercise) provides an administrator queue, linked proof views, correction drafts, history, alerts and an emergency stop. Restrict local exercises to fictional records. Rob retains manual decisions. Require the matching notification and merged proof before any real data review. Keep live submissions, automatic approvals, paid validation and customer access closed.
 * **Admin Integration**: Admin and support team can reply to or resolve comment threads
 
 ### **3.11 AI Features**

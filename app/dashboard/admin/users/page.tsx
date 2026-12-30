@@ -1,174 +1,161 @@
-'use client';
+'use client'
 
-import { useState, useEffect, useCallback } from 'react';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { UserListTable } from '@/components/admin/users/user-list-table'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { useStaffHistory } from '@/hooks/use-staff-history'
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
-import { Search, Users, UserCheck, UserX } from 'lucide-react';
-import { UserListTable } from '@/components/admin/users/user-list-table';
-import { StatCardGridSkeleton, TableSkeleton } from '@/components/admin/admin-skeleton';
-import { createClient } from '@/utils/supabase/client';
+  directoryResult, matchesDirectory, nameSearch, pageSize, roles, statuses, type DirectoryFilters,
+} from '@/lib/admin/directory-contract'
+import { onReviewEnd } from '@/lib/reconciliation/access-signal'
+import { createClient } from '@/utils/supabase/client'
 
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<Parameters<typeof UserListTable>[0]['users']>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [isLoading, setIsLoading] = useState(true);
-
-  const supabase = createClient();
-  const limit = 25;
-
-  const fetchUsers = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) return;
-
-      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
-      if (search) params.set('search', search);
-      if (roleFilter !== 'all') params.set('role', roleFilter);
-      if (statusFilter !== 'all') params.set('status', statusFilter);
-
-      const res = await fetch(`/api/admin/users?${params}`, {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      if (!res.ok) return;
-
-      const data = await res.json();
-      setUsers(data.users);
-      setTotal(data.total);
-    } finally {
-      setIsLoading(false);
+  // Search text can identify a customer. Discard both the typed and applied
+  // filters before the next session can render or issue a directory request.
+  const [viewer, setViewer] = useState<string | null>()
+  const [visible, setVisible] = useState(true)
+  useEffect(() => {
+    let current: string | null | undefined
+    const change = (next: string | null) => {
+      if (current === next) return
+      current = next
+      flushSync(() => setViewer(next))
     }
-  }, [page, search, roleFilter, statusFilter]);
-
-  useEffect(() => { fetchUsers(); }, [fetchUsers]);
-
-  const getAuthHeaders = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    return { Authorization: `Bearer ${session?.access_token}`, 'Content-Type': 'application/json' };
-  };
-
-  const handleStatusChange = async (userId: string, status: 'active' | 'suspended' | 'banned') => {
-    const headers = await getAuthHeaders();
-    await fetch(`/api/admin/users/${userId}`, {
-      method: 'PATCH', headers, body: JSON.stringify({ status }),
-    });
-    await fetchUsers();
-  };
-
-  const handleResetPassword = async (userId: string) => {
-    const headers = await getAuthHeaders();
-    const res = await fetch(`/api/admin/users/${userId}/password-reset`, {
-      method: 'POST', headers,
-    });
-    if (res.ok) {
-      alert('Password reset email sent.');
+    const unsubscribe = onReviewEnd(() => change(null))
+    const hide = () => flushSync(() => setVisible(false))
+    const restore = () => document.hidden ? hide() : setVisible(true)
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', restore)
+    document.addEventListener('visibilitychange', restore)
+    const { data: { subscription } } = createClient().auth.onAuthStateChange((event, session) => {
+      if (event === 'INITIAL_SESSION' && current !== undefined) return
+      change(event === 'SIGNED_OUT' ? null : session?.user.id ?? null)
+    })
+    return () => {
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', restore)
+      document.removeEventListener('visibilitychange', restore)
+      unsubscribe()
+      subscription.unsubscribe()
     }
-  };
-
-  const totalPages = Math.ceil(total / limit);
+  }, [])
 
   return (
-    <div className="space-y-6 animate-admin-fade-in">
+    <div className="min-w-0 space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">User Management</h1>
-        <p className="text-muted-foreground mt-1">Manage all platform users.</p>
+        <h1 className="text-3xl font-bold tracking-tight">User management</h1>
+        <p className="mt-1 text-muted-foreground">Open a profile to review account details and actions.</p>
       </div>
-
-      {/* Stats */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Total Users</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent><p className="text-2xl font-bold">{total}</p></CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Active</CardTitle>
-            <UserCheck className="h-4 w-4 text-green-500" />
-          </CardHeader>
-          <CardContent><p className="text-2xl font-bold text-green-600">—</p></CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Suspended</CardTitle>
-            <UserX className="h-4 w-4 text-yellow-500" />
-          </CardHeader>
-          <CardContent><p className="text-2xl font-bold text-yellow-600">—</p></CardContent>
-        </Card>
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search by name or email..."
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            className="pl-9"
-          />
-        </div>
-        <Select value={roleFilter} onValueChange={(v) => { setRoleFilter(v); setPage(1); }}>
-          <SelectTrigger className="w-[140px]"><SelectValue placeholder="Role" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Roles</SelectItem>
-            <SelectItem value="user">User</SelectItem>
-            <SelectItem value="admin">Admin</SelectItem>
-            <SelectItem value="super_admin">Super Admin</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
-          <SelectTrigger className="w-[140px]"><SelectValue placeholder="Status" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
-            <SelectItem value="active">Active</SelectItem>
-            <SelectItem value="suspended">Suspended</SelectItem>
-            <SelectItem value="banned">Banned</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      {/* Table */}
-      <Card>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <TableSkeleton rows={5} columns={5} />
-          ) : (
-            <UserListTable
-              users={users}
-              onStatusChange={handleStatusChange}
-              onResetPassword={handleResetPassword}
-            />
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">
-            Showing {(page - 1) * limit + 1}–{Math.min(page * limit, total)} of {total}
-          </p>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-              Previous
-            </Button>
-            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+      {!visible || viewer === undefined ? <p role="status">Checking staff access…</p> :
+        viewer ? <Directory key={viewer} viewer={viewer} /> :
+          <p role="alert">Sign in with a staff account to view profiles.</p>}
     </div>
-  );
+  )
+}
+
+function Directory({ viewer }: { viewer: string }) {
+  const [typed, setTyped] = useState('')
+  const [filters, setFilters] = useState<DirectoryFilters>({})
+  const { search, role, status, page = 1 } = filters
+  const params = new URLSearchParams({ page: String(page), limit: String(pageSize) })
+  if (search) params.set('search', search)
+  if (role) params.set('role', role)
+  if (status) params.set('status', status)
+  const view = useStaffHistory('/api/admin/users?' + params, directoryResult)
+  const result = view.kind === 'ready' && view.viewer === viewer && matchesDirectory(view.data, filters)
+    ? view.data : null
+  const start = (page - 1) * pageSize
+  const invalid = !!typed.trim() && !nameSearch.safeParse(typed).success
+  const unapplied = typed.trim() !== (search ?? '')
+  const clear = () => { setTyped(''); setFilters({}) }
+
+  const denied = view.kind === 'denied' || (view.kind === 'ready' && view.viewer !== viewer)
+  if (denied || view.kind === 'unavailable' || view.kind === 'missing') {
+    return (
+      <div className="flex flex-wrap items-center gap-3" role="alert">
+        {denied ? 'Sign in with a staff account to view profiles.' : 'Could not verify these profiles.'}
+        <Button variant="outline" onClick={() => { clear(); view.retry() }}>
+          {denied ? 'Check access' : 'Retry'}
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <form role="search" autoComplete="off" className="flex flex-wrap items-end gap-3"
+        onSubmit={event => {
+          event.preventDefault()
+          if (invalid) return
+          if (!unapplied && page === 1) view.retry()
+          else setFilters({ ...filters, search: typed.trim() || undefined, page: 1 })
+        }}>
+        <label className="min-w-0 basis-full space-y-1 text-sm font-medium sm:flex-1 sm:basis-56">
+          Search by name
+          <Input type="search" maxLength={100} value={typed} autoComplete="off"
+            aria-invalid={invalid} aria-describedby={invalid ? 'name-help' : undefined}
+            onChange={event => setTyped(event.target.value)} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Role
+          <select className="h-10 rounded-md border bg-background px-3" value={role ?? ''}
+            onChange={event => setFilters({ ...filters, page: 1,
+              role: event.target.value ? roles.parse(event.target.value) : undefined })}>
+            <option value="">All roles</option>
+            <option value="user">User</option>
+            <option value="admin">Admin</option>
+            <option value="super_admin">Super admin</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Status
+          <select className="h-10 rounded-md border bg-background px-3" value={status ?? ''}
+            onChange={event => setFilters({ ...filters, page: 1,
+              status: event.target.value ? statuses.parse(event.target.value) : undefined })}>
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="suspended">Suspended</option>
+            <option value="banned">Banned</option>
+          </select>
+        </label>
+        <Button type="submit" disabled={invalid}>Search</Button>
+        <Button type="button" variant="outline" onClick={clear}>Clear filters</Button>
+      </form>
+      {invalid ? <p id="name-help" role="alert">Use up to eight name parts. You can include periods, apostrophes, hyphens, commas, ampersands and parentheses.</p> :
+        unapplied ? <p role="status">Select Search to apply the name.</p> :
+          view.kind === 'loading' ? <p role="status">Loading profiles…</p> :
+            !result ? (
+              <div role="alert" className="flex flex-wrap items-center gap-3">
+                Could not verify these profiles.
+                <Button variant="outline" onClick={view.retry}>Retry</Button>
+              </div>
+            ) : (
+              <>
+                <p role="status" className="text-sm tabular-nums">
+                  {result.users.length ? `Showing ${start + 1}–${start + result.users.length} of ${result.total} matching profiles` :
+                    result.total ? 'This page is no longer available.' : 'No matching profiles.'}
+                </p>
+                {result.users.length > 0 && (
+                  <Card className="min-w-0 border-0 shadow-sm">
+                    <CardContent className="p-0"><UserListTable users={result.users} /></CardContent>
+                  </Card>
+                )}
+                {(page > 1 || result.total > pageSize) && (
+                  <nav aria-label="Profile pages" className="flex flex-wrap justify-end gap-2">
+                    {page > 1 && <Button variant="outline" size="sm"
+                      onClick={() => setFilters({ ...filters, page: 1 })}>First page</Button>}
+                    <Button variant="outline" size="sm" disabled={page === 1}
+                      onClick={() => setFilters({ ...filters, page: page - 1 })}>Previous</Button>
+                    <Button variant="outline" size="sm" disabled={page * pageSize >= result.total}
+                      onClick={() => setFilters({ ...filters, page: page + 1 })}>Next</Button>
+                  </nav>
+                )}
+              </>
+            )}
+    </>
+  )
 }

@@ -1,12 +1,12 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { withAdmin } from '@/lib/admin/require-admin';
-import { getRevenueTimeline } from '@/lib/admin/analytics-service';
-import type { AdminUser } from '@/lib/admin/types';
+import { NextResponse } from 'next/server'
+import { invalidRead, withStaffHistory } from '@/lib/admin/history-access'
+import { period } from '@/lib/admin/dashboard-contract'
+import { getRevenueTimeline } from '@/lib/admin/analytics-service'
 
-export const GET = withAdmin(async (request: NextRequest, admin: AdminUser) => {
-  const { searchParams } = new URL(request.url);
-  const days = Math.min(parseInt(searchParams.get('days') ?? '30', 10), 365);
-
-  const timeline = await getRevenueTimeline(days);
-  return NextResponse.json({ data: timeline });
-});
+export const GET = withStaffHistory(async (_request,url)=>{
+  const params=Object.fromEntries(url.searchParams)
+  const query=period.safeParse(params)
+  if (!query.success || url.searchParams.size!==Object.keys(params).length) return invalidRead()
+  const data=await getRevenueTimeline(query.data.days)
+  return NextResponse.json({data})
+})

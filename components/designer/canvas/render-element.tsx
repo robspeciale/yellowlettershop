@@ -1,6 +1,10 @@
 "use client"
 
-import { getFontFamily, type DesignerFont } from "@/components/designer/designer-fonts"
+import type { DesignerFont } from "@/components/designer/designer-fonts"
+import { TextElement } from "./text-element"
+import { TableElement } from "./table-element"
+import { useEditorArtwork } from "@/components/designer/artwork-display"
+import { isPlaceholder } from "@/components/designer/checked-image"
 import { QrRenderer } from "@/components/designer/qr-renderer"
 import { POSTAGE_DEFAULTS } from "@/components/designer/postage"
 import type { DesignElement } from "@/types/designer"
@@ -11,47 +15,32 @@ export function RenderElement({
   element,
   fonts,
   editing,
+  pilot,
+  onFinishEdit,
   onEdit,
   onUpdate,
 }: {
   element: DesignElement
   fonts: DesignerFont[]
   editing: boolean
+  pilot?: boolean
+  onFinishEdit?: () => void
   onEdit: () => void
   onUpdate: (updates: Partial<DesignElement>) => void
 }) {
+  const { resolve, original, failed, waiting } = useEditorArtwork()
   if (element.type === "text") {
-    const justifyContent = element.textAlign === "right" ? "flex-end" : element.textAlign === "center" ? "center" : "flex-start"
-    return (
-      <div
-        contentEditable={editing && !element.locked}
-        suppressContentEditableWarning
-        onDoubleClick={onEdit}
-        onBlur={(event) => onUpdate({ content: event.currentTarget.textContent || "" })}
-        style={{
-          fontSize: element.fontSize,
-          fontWeight: element.fontWeight,
-          fontStyle: element.fontStyle ?? "normal",
-          textDecoration: element.textDecoration ?? "none",
-          lineHeight: element.lineHeight ?? 1.2,
-          letterSpacing: element.letterSpacing != null ? `${element.letterSpacing}px` : undefined,
-          fontFamily: getFontFamily(element.fontFamily, fonts),
-          color: element.color ?? "#111827",
-          textAlign: element.textAlign ?? "left",
-          justifyContent,
-        }}
-        className="flex h-full w-full items-center p-1 outline-none"
-      >
-        {element.content}
-      </div>
-    )
+    return <TextElement item={element} fonts={fonts} pilot={pilot} editing={editing} onEdit={onEdit}
+      onFinish={onFinishEdit} onChange={content => onUpdate({ content })} />
   }
 
   if (element.type === "image") {
-    if (element.src.startsWith("placeholder:")) {
+    if (element.hidden) return null
+    const src = resolve(element)
+    if (!src) {
       return (
         <div className="flex h-full w-full items-center justify-center rounded border border-gray-300 bg-gray-100 px-3 text-center text-sm font-semibold uppercase tracking-wide text-gray-500">
-          {element.src.replace("placeholder:", "")}
+          {isPlaceholder(element.src) ? element.src.slice(12) : waiting?.(element) ?? "Image unavailable"}
         </div>
       )
     }
@@ -59,7 +48,9 @@ export function RenderElement({
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={element.src}
+        src={src}
+        draggable={false}
+        onError={original(element) ? failed : undefined}
         alt={element.name}
         className={`h-full w-full ${element.fit === "cover" ? "object-cover" : "object-contain"}`}
       />
@@ -90,9 +81,7 @@ export function RenderElement({
   }
 
   if (element.type === "qr") {
-    return (
-      <QrRenderer value={element.value} foreground={element.foreground} background={element.background} alt={element.name} />
-    )
+    return <QrRenderer item={element} />
   }
 
   if (element.type === "postage") {
@@ -103,31 +92,6 @@ export function RenderElement({
     )
   }
 
-  return (
-    <table className="h-full w-full border-collapse text-sm text-gray-950">
-      <tbody>
-        {element.cells.map((row, rowIndex) => (
-          <tr key={rowIndex}>
-            {row.map((cell, columnIndex) => (
-              <td
-                key={`${rowIndex}-${columnIndex}`}
-                contentEditable={editing && !element.locked}
-                suppressContentEditableWarning
-                className={`border border-gray-400 px-2 py-1 outline-none ${
-                  element.headerRow && rowIndex === 0 ? "bg-gray-100 font-semibold" : ""
-                }`}
-                onBlur={(event) => {
-                  const cells = element.cells.map((item) => [...item])
-                  cells[rowIndex][columnIndex] = event.currentTarget.textContent || ""
-                  onUpdate({ cells })
-                }}
-              >
-                {cell}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
+  return <TableElement item={element} fonts={fonts} editing={editing} onEdit={onEdit}
+    onFinish={onFinishEdit} onChange={cells => onUpdate({ cells })} />
 }

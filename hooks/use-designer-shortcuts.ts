@@ -4,6 +4,7 @@ import { useEffect } from "react"
 import { nudgeDelta } from "@/hooks/nudge"
 
 interface DesignerShortcutOptions {
+  canEdit?: () => boolean
   selectedElement: string | null
   onClearSelection: () => void
   onDelete: (id: string) => void
@@ -14,6 +15,7 @@ interface DesignerShortcutOptions {
 }
 
 export function useDesignerShortcuts({
+  canEdit,
   selectedElement,
   onClearSelection,
   onDelete,
@@ -24,6 +26,7 @@ export function useDesignerShortcuts({
 }: DesignerShortcutOptions) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (canEdit && !canEdit()) return
       const target = event.target as HTMLElement | null
       if (target?.closest("input, textarea, [contenteditable='true']")) return
       if (event.key === "Escape") onClearSelection()
@@ -50,5 +53,5 @@ export function useDesignerShortcuts({
     }
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [onClearSelection, onDelete, onDuplicate, onNudge, onRedo, onUndo, selectedElement])
+  }, [canEdit, onClearSelection, onDelete, onDuplicate, onNudge, onRedo, onUndo, selectedElement])
 }

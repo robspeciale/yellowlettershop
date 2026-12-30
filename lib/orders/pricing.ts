@@ -4,24 +4,24 @@
 // conversion below. The previous divisor (1000, "each unit = $0.001") priced
 // every order 10× under — a 1-piece postcard totalled $0.12 and Stripe
 // rejected it as amount_too_small; at volume it silently undercharged.
-// Admins override these defaults via the pricing_config table
-// (lib/orders/pricing-config.ts), loaded by the pricing API routes.
+// Server orders use only active pricing_config rows. These historical defaults
+// are for standalone calculations. Never fill a missing order rate with one.
 
-export type MailPieceFormat = 'postcard_4x6' | 'postcard_5x7' | 'letter_8_5x11' | 'letter_folded'
+export type MailPieceFormat = 'postcard_6x9' | 'postcard_6x11' | 'postcard_4x6' | 'postcard_5x7' | 'letter_8_5x11' | 'letter_folded'
 export type PaperStock = 'standard_14pt' | 'premium_16pt' | 'luxury_18pt'
 export type Finish = 'matte' | 'gloss' | 'uv_coating'
 export type PostageType = 'first_class_forever' | 'first_class_discounted' | 'standard'
 
 export interface PricingConfig {
-  printing: Record<MailPieceFormat, number>
-  paperStock: Record<PaperStock, number>
-  finish: Record<Finish, number>
-  postage: Record<PostageType, number>
+  printing: Partial<Record<MailPieceFormat, number>>
+  paperStock: Partial<Record<PaperStock, number>>
+  finish: Partial<Record<Finish, number>>
+  postage: Partial<Record<PostageType, number>>
   shipping: {
-    ship_processed: { base: number; perPiece: number }
+    ship_processed?: { base: number; perPiece: number }
     full_service: { base: number; perPiece: number }
   }
-  volumeDiscounts: { minQuantity: number; discount: number }[]
+  volumeDiscounts: { minQuantity: number; maxQuantity?: number; percentage: number }[]
 }
 
 export const DEFAULT_PRICING: PricingConfig = {
@@ -51,10 +51,10 @@ export const DEFAULT_PRICING: PricingConfig = {
     full_service: { base: 0, perPiece: 0 },
   },
   volumeDiscounts: [
-    { minQuantity: 5000, discount: 0.1 },
-    { minQuantity: 2500, discount: 0.07 },
-    { minQuantity: 1000, discount: 0.05 },
-    { minQuantity: 500, discount: 0.03 },
+    { minQuantity: 5000, percentage: 10 },
+    { minQuantity: 2500, percentage: 7 },
+    { minQuantity: 1000, percentage: 5 },
+    { minQuantity: 500, percentage: 3 },
   ],
 }
 
@@ -82,48 +82,90 @@ export type PricingResult = {
       paperUpcharge: number
       finishUpcharge: number
     }
-    volumeDiscount: { tier: number; percentage: number } | null
+    volumeDiscount: { tier: number; maximum?: number; percentage: number } | null
   }
 }
 
 const UNIT = 100 // cents → dollars divisor
 const DISC = 100 // discount cents → dollars divisor
 
+export class UnavailableFormatError extends Error {
+  constructor(message = 'No active price for this size. Choose another size in the designer.') {
+    super(message)
+  }
+}
+
+export const POSTCARD_BULK_MINIMUM = 250
+
+export function bulkPostageMinimum(format?: MailPieceFormat) {
+  switch (format) {
+    case 'postcard_4x6':
+    case 'postcard_5x7':
+    case 'postcard_6x9':
+    case 'postcard_6x11':
+      return POSTCARD_BULK_MINIMUM
+    case 'letter_8_5x11':
+    case 'letter_folded':
+      return 200
+    default:
+      return null
+  }
+}
+
+export function eligiblePostage(postage: PostageType | undefined, quantity: number, format: MailPieceFormat | undefined) {
+  const minimum = bulkPostageMinimum(format)
+  if (!minimum || !Number.isSafeInteger(quantity) || quantity < 1) return false
+  return postage === 'first_class_forever' ||
+    (quantity >= minimum && (postage === 'first_class_discounted' || postage === 'standard'))
+}
+
 export function calculatePricing(
   opts: MailingOptions,
   recordCount: number,
   config: PricingConfig = DEFAULT_PRICING
 ): PricingResult {
-  let printingUnits = 0
   let postageUnits = 0
   let shippingUnits = 0
   let discountUnits = 0
 
-  if (opts.serviceLevel !== 'print_only') {
-    const formatCost = config.printing[opts.mailPieceFormat ?? 'postcard_4x6']
-    const paperCost = config.paperStock[opts.paperStock ?? 'standard_14pt']
-    const finishCost = config.finish[opts.finish ?? 'matte']
-    printingUnits = (formatCost + paperCost + finishCost) * recordCount
-  } else {
-    printingUnits = 2500
+  if (!Number.isSafeInteger(recordCount) || recordCount <= 0) {
+    throw new UnavailableFormatError('Check the order quantity.')
   }
+  const fileOnly = opts.serviceLevel === 'print_only'
+  const formatCost = fileOnly ? 0 : opts.mailPieceFormat && config.printing[opts.mailPieceFormat]
+  if (typeof formatCost !== 'number' || !Number.isSafeInteger(formatCost) || (!fileOnly && formatCost <= 0)) {
+    throw new UnavailableFormatError()
+  }
+  const paperCost = fileOnly ? 0 : config.paperStock[opts.paperStock ?? 'standard_14pt']
+  const finishCost = fileOnly ? 0 : config.finish[opts.finish ?? 'matte']
+  if (paperCost == null || finishCost == null || !Number.isSafeInteger(paperCost) ||
+      !Number.isSafeInteger(finishCost) || paperCost < 0 || finishCost < 0) {
+    throw new UnavailableFormatError('Check the paper and finish prices.')
+  }
+  const printingUnits = fileOnly ? 2500 : (formatCost + paperCost + finishCost) * recordCount
 
-  if (opts.serviceLevel === 'full_service' && opts.includePostage && opts.postageType) {
-    let rate = config.postage[opts.postageType]
-    if ((opts.postageType === 'first_class_discounted' || opts.postageType === 'standard') && recordCount < 200) {
-      rate = config.postage.first_class_forever
+  if (opts.serviceLevel === 'full_service' && opts.includePostage) {
+    const rate = opts.postageType && config.postage[opts.postageType]
+    if (!eligiblePostage(opts.postageType, recordCount, opts.mailPieceFormat) || rate == null || !Number.isSafeInteger(rate) || rate <= 0) {
+      throw new UnavailableFormatError('Select available postage for this quantity.')
     }
     postageUnits = rate * recordCount
   }
 
   if (opts.serviceLevel === 'ship_processed') {
     const s = config.shipping.ship_processed
+    if (!s) throw new UnavailableFormatError('Check the shipping price.')
     shippingUnits = s.base + s.perPiece * recordCount
   }
 
-  const tier = config.volumeDiscounts.find((t) => recordCount >= t.minQuantity)
+  const tier = config.volumeDiscounts.find(t => recordCount >= t.minQuantity &&
+    (t.maxQuantity === undefined || recordCount <= t.maxQuantity))
+  if (!Number.isSafeInteger(printingUnits + postageUnits + shippingUnits) ||
+      (tier && !Number.isSafeInteger(printingUnits * tier.percentage))) {
+    throw new UnavailableFormatError('Check the order quantity and prices.')
+  }
   if (tier && printingUnits > 0) {
-    discountUnits = Math.floor(printingUnits * tier.discount)
+    discountUnits = Math.floor(printingUnits * tier.percentage / 100)
   }
 
   // Convert to dollars: printing/postage/shipping use UNIT divisor,
@@ -134,7 +176,7 @@ export function calculatePricing(
   const discountDollars = discountUnits > 0 ? discountUnits / DISC : null
 
   const totalDollars =
-    printingDollars + (postageDollars ?? 0) + (shippingDollars ?? 0) - (discountDollars ?? 0)
+    (printingUnits + postageUnits + shippingUnits - discountUnits) / UNIT
 
   return {
     printing: printingDollars,
@@ -147,11 +189,11 @@ export function calculatePricing(
     breakdown: {
       printingDetails: {
         baseFormat: opts.mailPieceFormat,
-        baseCost: config.printing[opts.mailPieceFormat ?? 'postcard_4x6'] / UNIT,
-        paperUpcharge: config.paperStock[opts.paperStock ?? 'standard_14pt'] / UNIT,
-        finishUpcharge: config.finish[opts.finish ?? 'matte'] / UNIT,
+        baseCost: formatCost / UNIT,
+        paperUpcharge: paperCost / UNIT,
+        finishUpcharge: finishCost / UNIT,
       },
-      volumeDiscount: tier ? { tier: tier.minQuantity, percentage: tier.discount * 100 } : null,
+      volumeDiscount: tier ? { tier: tier.minQuantity, maximum: tier.maxQuantity, percentage: tier.percentage } : null,
     },
   }
 }

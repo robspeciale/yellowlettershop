@@ -6,6 +6,7 @@ describe('vendorDispatchEmail', () => {
   const base = {
     shortId: 'AB12CD34',
     vendorName: 'PrintCo',
+    printerInstructions: 'Sample cover & finish\n<test only>',
     recordCount: 250,
     mailClass: 'first_class',
     postageType: 'stamp',
@@ -15,11 +16,34 @@ describe('vendorDispatchEmail', () => {
 
   it('includes the order facts and both download links', () => {
     const c = vendorDispatchEmail(base)
+    assert.ok(c.html.includes('Sample cover &amp; finish<br>&lt;test only&gt;'))
+    assert.ok(c.text.includes(base.printerInstructions))
+    assert.throws(() => vendorDispatchEmail({ ...base, printerInstructions: '  ' }), /Missing approved/)
     assert.ok(c.subject.includes('AB12CD34'))
     assert.ok(c.html.includes('https://x/proof'))
     assert.ok(c.html.includes('https://x/csv'))
     assert.ok(c.html.includes('250'))
     assert.ok(c.text.includes('https://x/proof'))
+  })
+
+  it('requires a separate written release in every version of the proof request', () => {
+    const { subject, text, html } = vendorDispatchEmail(base)
+    for (const part of [subject, text, html]) {
+      assert.match(part, /proof (?:preparation )?only/i)
+      assert.match(part, /production hold/i)
+      assert.match(part, /do not print or mail/i)
+      assert.match(part, /separate explicit written release/i)
+      assert.doesNotMatch(part, /new print job|ready for production/i)
+    }
+    for (const body of [text, html]) {
+      assert.match(body, /customer approved/i)
+      assert.match(body, /captured the payment/i)
+      assert.match(body, /First Class/)
+      assert.match(body, /Stamp/)
+      assert.match(body, /expire in 7 days/)
+      assert.ok(body.includes(base.proofUrl) && body.includes(base.csvUrl))
+      assert.ok(body.search(/do not print or mail/i) < body.indexOf(base.proofUrl))
+    }
   })
 
   it('escapes vendor-controlled fields', () => {

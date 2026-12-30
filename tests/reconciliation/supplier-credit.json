@@ -1,0 +1,10 @@
+{
+  "credit": "SIM-CN-001",
+  "account": "SIM-A",
+  "currency": "USD",
+  "statement": "SIM-2027-01",
+  "receipt": "SIM-003",
+  "claim": "T2",
+  "cents": -100,
+  "reason": "duplicate"
+}

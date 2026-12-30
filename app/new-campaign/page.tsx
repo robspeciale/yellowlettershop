@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loader2, Plus, FileText, Users, Palette } from 'lucide-react';
 import Link from 'next/link';
+import { CatalogNotice } from '@/components/templates/catalog-notice';
 
 /**
  * New Campaign page - protected route that requires authentication
@@ -60,107 +61,95 @@ export default function NewCampaignPage() {
   return (
     <div className="container mx-auto px-4 py-8 max-w-4xl">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">Create New Campaign</h1>
-        <p className="text-muted-foreground">
-          Get started with your direct mail campaign. Choose your approach below.
-        </p>
+        <h1 className="text-3xl font-bold mb-2">Plan a campaign</h1>
+        <CatalogNotice />
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-6 md:grid-cols-2">
         {/* Quick Start Option */}
-        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+        <Card className="flex flex-col">
           <CardHeader>
             <div className="flex items-center gap-2">
               <Plus className="h-5 w-5 text-yellow-500" />
-              <CardTitle>Quick Start</CardTitle>
+              <CardTitle>Campaign draft</CardTitle>
             </div>
             <CardDescription>
-              Create a campaign with an existing mailing list and template
+              Prepare a draft with your own mailing list.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="mt-auto">
             <Button className="w-full" asChild>
               <Link href="/orders/new?source=dashboard_create_new">
-                Start Campaign
+                Start a draft
               </Link>
             </Button>
           </CardContent>
         </Card>
 
-        {/* Build New List Option */}
-        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+        {/* Customer contacts */}
+        <Card className="flex flex-col">
           <CardHeader>
             <div className="flex items-center gap-2">
               <Users className="h-5 w-5 text-blue-500" />
-              <CardTitle>Build New List</CardTitle>
+              <CardTitle>Your Contacts</CardTitle>
             </div>
             <CardDescription>
-              Create a targeted mailing list using our list builder
+              Upload a file, select a saved list, or enter addresses manually.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="mt-auto">
             <Button variant="outline" className="w-full" asChild>
-              <Link href="/mailing-services/build-lists">
-                Build List First
+              <Link href="/orders/new">
+                Choose Contacts
               </Link>
             </Button>
           </CardContent>
         </Card>
 
         {/* Custom Design Option */}
-        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+        <Card className="flex flex-col">
           <CardHeader>
             <div className="flex items-center gap-2">
               <Palette className="h-5 w-5 text-purple-500" />
-              <CardTitle>Custom Design</CardTitle>
+              <CardTitle>Saved design</CardTitle>
             </div>
             <CardDescription>
-              Create a custom design for your direct mail piece
+              Use the same browser and account where you saved your design.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="mt-auto">
             <Button variant="outline" className="w-full" asChild>
               <Link href="/design/customize">
-                Design First
+                Open the designer
               </Link>
             </Button>
           </CardContent>
         </Card>
 
         {/* Template Gallery Option */}
-        <Card className="hover:shadow-lg transition-shadow cursor-pointer md:col-span-2 lg:col-span-1">
+        <Card className="flex flex-col">
           <CardHeader>
             <div className="flex items-center gap-2">
               <FileText className="h-5 w-5 text-green-500" />
-              <CardTitle>Browse Templates</CardTitle>
+              <CardTitle>Design ideas</CardTitle>
             </div>
             <CardDescription>
-              Choose from our library of proven templates
+              Explore writing tips for letters and postcards.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="mt-auto">
             <Button variant="outline" className="w-full" asChild>
               <Link href="/templates">
-                View Templates
+                Browse design ideas
               </Link>
             </Button>
           </CardContent>
         </Card>
       </div>
 
-      {/* Help Section */}
-      <div className="mt-12 p-6 bg-muted/50 rounded-lg">
-        <h2 className="text-xl font-semibold mb-3">Need Help Getting Started?</h2>
-        <p className="text-muted-foreground mb-4">
-          Not sure which option to choose? Here's a quick guide:
-        </p>
-        <ul className="space-y-2 text-sm text-muted-foreground">
-          <li>• <strong>Quick Start:</strong> Perfect if you already have a mailing list and design ready</li>
-          <li>• <strong>Build New List:</strong> Start here if you need to create a targeted audience</li>
-          <li>• <strong>Custom Design:</strong> Choose this for completely custom mail pieces</li>
-          <li>• <strong>Browse Templates:</strong> Great for proven designs you can customize</li>
-        </ul>
-      </div>
+      <p className="mt-6 text-sm text-muted-foreground">
+        For artwork saved with an order, reopen the order draft. Gallery ideas are for reference only.
+      </p>
     </div>
   );
 }

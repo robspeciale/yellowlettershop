@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { authDestination, sessionRedirect } from '@/lib/auth/order-return';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   Dialog,
@@ -31,11 +33,9 @@ import type {
 import { AuthService } from './auth-service';
 
 const AUTH_MODES: AuthMode[] = ['login', 'signup', 'forgot', 'reset', 'verify', 'change'];
-const isAuthMode = (value: any): value is AuthMode => AUTH_MODES.includes(value);
+const isAuthMode = (value: unknown): value is AuthMode => AUTH_MODES.some(mode => mode === value);
 
-interface AuthFlowModalControllerProps {}
-
-export function AuthFlowModalController({}: AuthFlowModalControllerProps) {
+export function AuthFlowModalController() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -77,7 +77,27 @@ export function AuthFlowModalController({}: AuthFlowModalControllerProps) {
     showPassword: false,
   });
 
-  const redirectedFrom = searchParams.get('redirectedFrom') || undefined;
+  const redirectedFrom = authDestination(searchParams.get('redirectedFrom'));
+
+  // This controller lives in the root layout and survives account changes.
+  const clearForms = useCallback(() => {
+    setLoginState({ email: '', password: '', rememberMe: false });
+    setSignupState({ email: '', password: '', agree: false });
+    setForgotState({ email: '' });
+    setResetState({ newPassword: '', confirmPassword: '', showPassword: false });
+    setShowPassword(false);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      clearForms();
+      return;
+    }
+    // Clear the inputs before a browser can freeze the document for Back or Forward.
+    const onPageHide = () => flushSync(clearForms);
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, [isOpen, clearForms]);
 
   // Modal control
   useEffect(() => {
@@ -190,33 +210,17 @@ export function AuthFlowModalController({}: AuthFlowModalControllerProps) {
     }
   }, [mode]);
 
-  // Auth state change handler
+  // Explicit sign-in handlers own navigation. Restoring a session must preserve the current URL.
   useEffect(() => {
-    let isInitialLoad = true;
-
-    const { data: { subscription } } = authService.onAuthStateChange(async (event, session) => {
-      if (event === 'SIGNED_IN' && session) {
-        // Only redirect on actual sign-ins, not token refreshes
-        // Check if auth modal is open or if this is a fresh sign-in
-        if (isOpen || isInitialLoad) {
-          setIsOpen(false);
-          // Always redirect to dashboard unless user was redirected from a specific page
-          const targetUrl = redirectedFrom || '/dashboard';
-          // Use window.location for more reliable redirect during auth state changes
-          window.location.href = targetUrl;
-        }
-      } else if (event === 'SIGNED_OUT' && pathname.startsWith('/dashboard')) {
-        router.push('/');
-      }
-
-      // After first auth state change, mark as no longer initial load
-      if (isInitialLoad) {
-        isInitialLoad = false;
-      }
+    const { data: { subscription } } = authService.onAuthStateChange(event => {
+      if (event === 'SIGNED_OUT') clearForms();
+      const target = sessionRedirect(event, pathname);
+      if (target) router.replace(target);
+      // A different tab can sign out while this router still has the staff layout cached.
+      if (event === 'SIGNED_OUT') router.refresh();
     });
-
     return () => subscription.unsubscribe();
-  }, [router, pathname, redirectedFrom, isOpen]);
+  }, [router, pathname, authService, clearForms]);
 
   // Render form based on mode
   const renderForm = () => {
@@ -285,12 +289,12 @@ export function AuthFlowModalController({}: AuthFlowModalControllerProps) {
 
   return (
     <Dialog open={isOpen} onOpenChange={handleModalClose} modal={false}>
-      <DialogContent className="sm:max-w-md w-full mx-4" aria-describedby="auth-description">
+      <DialogContent className="sm:max-w-md w-full mx-4">
         <DialogHeader className="space-y-3">
           <DialogTitle className="text-2xl font-bold text-center">
             {title}
           </DialogTitle>
-          <DialogDescription id="auth-description" className="text-center">
+          <DialogDescription className="text-center">
             {description}
           </DialogDescription>
         </DialogHeader>

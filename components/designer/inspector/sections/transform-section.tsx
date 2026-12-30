@@ -76,7 +76,7 @@ export function TransformSection({
       <SliderField
         label="Opacity"
         value={element.opacity ?? 1}
-        min={0}
+        min={element.type === "image" || element.type === "qr" ? 0.05 : 0}
         max={1}
         step={0.05}
         format={(v) => `${Math.round(v * 100)}%`}

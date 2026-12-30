@@ -15,45 +15,74 @@ import {
 } from '../../lib/fulfillment/redstone-core'
 
 describe('classifyRedstoneResponse', () => {
-  // These three shapes were observed against the live API on 2026-08-01.
-  it('treats a bad/missing key as permanent, not retryable', () => {
-    const out = classifyRedstoneResponse(200, '{"fail":true,"msg":"Where did you come from?"}')
-    assert.equal(out.kind, 'permanent')
-    assert.match(out.message, /API key/i)
+  const live = { orderId:'order-123', apiTest:false }
+  const test = { ...live, apiTest:true }
+  const production = { success:true, environment:'production', data:{ ext_id:live.orderId } }
+  const sandbox = { success:true, environment:'sandbox', data:{ ext_id:test.orderId, job_id:'simulation', api_test:true } }
+  const classify = (receipt:unknown, expected=live, status=201) =>
+    classifyRedstoneResponse(status, JSON.stringify(receipt), expected)
+
+  it('matches the original order and server environment on a created job', () => {
+    assert.equal(classify(production).kind, 'accepted')
+    assert.equal(classify({ ...production, data:{ ...production.data, api_test:false } }).kind, 'accepted')
+    assert.equal(classify(sandbox, test).kind, 'accepted')
+    assert.equal(classify(sandbox).kind, 'permanent')
+    assert.equal(classify(production, test).kind, 'permanent')
   })
 
-  it('does NOT treat HTTP 200 as success on its own', () => {
-    const out = classifyRedstoneResponse(200, '{"fail":true,"msg":"Missing POST Data"}')
-    assert.equal(out.kind, 'permanent')
-    assert.equal(out.message, 'Missing POST Data')
+  it('requires a trusted order, an exact nested ID and an explicit success', () => {
+    assert.equal(classifyRedstoneResponse(201, JSON.stringify(production)).kind, 'permanent')
+    assert.equal(classify({ ...production, data:{ ext_id:'' } }, { ...live, orderId:'' }).kind, 'permanent')
+    for (const receipt of [
+      null, [], {}, { success:true, data:production.data }, { ...production, success:'true' },
+      { ...production, success:false }, { ...production, data:null }, { ...production, data:[production.data] },
+      { ...production, ext_id:live.orderId, data:{} }, { ...production, data:{ ext_id:'other' } },
+      { ...production, data:{ ext_id:live.orderId + ' ' } }, { ...production, data:{ ext_id:123 } },
+    ]) assert.equal(classify(receipt).kind, 'permanent')
   })
 
-  it('accepts the documented success body', () => {
-    assert.equal(classifyRedstoneResponse(200, '{"fail":false,"msg":"ok"}').kind, 'accepted')
+  it('rejects mixed modes, conflicting results and incomplete sandbox evidence', () => {
+    for (const api_test of [true, 0, 'false', null]) {
+      assert.equal(classify({ ...production, data:{ ...production.data, api_test } }).kind, 'permanent')
+    }
+    for (const change of [
+      { api_test:false }, { api_test:'true' }, { api_test:undefined }, { job_id:undefined }, { job_id:0 },
+      { job_id:' ' }, { ext_id:'other' }, { environment:'production' },
+    ]) assert.equal(classify({ ...sandbox, data:{ ...sandbox.data, ...change } }, test).kind, 'permanent')
+    for (const change of [
+      { fail:true }, { api_test:true }, { environment:'sandbox' }, { error:'private' },
+      { errors:['private'] }, { message:'Job failed' }, { data:{ ...production.data, environment:'sandbox' } },
+      { data:{ ...production.data, success:false } }, { data:{ ...production.data, fail:true } },
+      { ext_id:'other' }, { message:'Test order created' }, { data:{ ...production.data, test_mode:true } },
+      { status:'rejected' }, { sandbox:true },
+    ]) assert.equal(classify({ ...production, ...change }).kind, 'permanent')
   })
 
-  it('treats the HTML 500 error page as permanent — retrying re-sends the same bad payload', () => {
-    const out = classifyRedstoneResponse(500, '<!DOCTYPE html><html>An Internal Error Has Occurred.')
-    assert.equal(out.kind, 'permanent')
-    assert.match(out.message, /human must review/i)
+  it('never confirms duplicates or echoes a provider message', () => {
+    for (const result of [
+      classify(production, live, 409), classify({ fail:true, msg:'Order already exists private' }, live, 200),
+      classify({ ...production, message:'Duplicate order private' }),
+    ]) {
+      assert.equal(result.kind, 'duplicate')
+      assert.doesNotMatch(result.message, /private/)
+    }
+    const rejection = classify({ fail:true, msg:'Where did you come from? private' }, live, 200)
+    assert.equal(rejection.kind, 'permanent')
+    assert.match(rejection.message, /API key/i)
+    assert.doesNotMatch(rejection.message, /private/)
   })
 
-  it('treats a duplicate order id as already-accepted', () => {
-    assert.equal(classifyRedstoneResponse(409, '').kind, 'duplicate')
-    assert.equal(
-      classifyRedstoneResponse(200, '{"fail":true,"msg":"An order already exists with id X"}').kind,
-      'duplicate'
-    )
-  })
-
-  it('retries only throttling, maintenance, and network failures', () => {
-    assert.equal(classifyRedstoneResponse(429, '').kind, 'retryable')
-    assert.equal(classifyRedstoneResponse(503, '').kind, 'retryable')
-    assert.equal(classifyRedstoneResponse(0, '').kind, 'retryable')
-  })
-
-  it('does not retry a validation rejection', () => {
-    assert.equal(classifyRedstoneResponse(422, '{"fail":true,"msg":"duedate is in the past"}').kind, 'permanent')
+  it('holds legacy, malformed and uncertain responses without suggesting a retry', () => {
+    for (const status of [0, 200, 202, 204, 422, 429, 500, 503]) {
+      assert.equal(classify(production, live, status).kind, 'permanent')
+    }
+    for (const status of [200, 201]) {
+      for (const raw of ['', '<html>private', '{', '{"fail":false,"msg":"ok"}']) {
+        const result = classifyRedstoneResponse(status, raw, live)
+        assert.equal(result.kind, 'permanent')
+        assert.doesNotMatch(result.message, /private/)
+      }
+    }
   })
 })
 
@@ -91,16 +120,17 @@ describe('buildRedstoneCsv', () => {
   it('emits headers Redstone actually recognizes', () => {
     const header = buildRedstoneCsv([]).split('\n')[0]
     // Our own vendor CSV uses Address_1/Zip_Code, which are NOT synonyms there.
-    assert.equal(header, 'First,Last,address,address2,City,State,zip,Company,Email,Phone')
+    assert.equal(header, 'First,Last,address,address2,City,State,zip,Company')
   })
 
-  it('strips commas and quotes rather than quoting them', () => {
-    const csv = buildRedstoneCsv([
-      { first_name: 'Ann', last_name: 'Lee', address_line_1: 'Apt 5, "B" Bldg', city: 'Reno', state: 'NV', zip_code: '89501' },
-    ])
-    const row = csv.split('\n')[1]
-    assert.equal(row.split(',').length, 10, 'a stray comma would shift every later column')
-    assert.match(row, /Apt 5 B Bldg/)
+  it('holds lossy output and excludes unrelated private fields', () => {
+    for (const value of ['Renée Muñoz', "O'Hara", 'Apt 5, "B" Bldg']) {
+      assert.throws(() => buildRedstoneCsv([{ first_name: value }]), /review/)
+    }
+    const csv = buildRedstoneCsv([{ first_name: 'Ann', zip_code: '02108', email: 'private', phone: 'private' }])
+    assert.doesNotMatch(csv, /private/)
+    assert.match(csv, /02108/)
+    assert.equal(csv.split('\n')[1].split(',').length, 8)
   })
 
   it('folds non-ASCII down instead of emitting it', () => {
@@ -120,9 +150,8 @@ describe('buildRedstoneCsv', () => {
     assert.equal(sanitizeRedstoneCell('33601'), '33601')
   })
 
-  it('keeps the column count stable when a formula is defused', () => {
-    const csv = buildRedstoneCsv([{ first_name: '=HYPERLINK("http://evil.test")' }])
-    assert.equal(csv.split('\n')[1].split(',').length, 10)
+  it('holds spreadsheet formulas for review', () => {
+    assert.throws(() => buildRedstoneCsv([{ first_name: '=SUM(A1)' }]), /review/)
   })
 })
 
@@ -147,6 +176,14 @@ describe('deriveDueDate', () => {
 })
 
 describe('field mapping', () => {
+  it('never substitutes a default 4×6, stamp or service for an unknown print instruction', () => {
+    for (const value of [undefined, null, '', 'unsupported']) {
+      assert.throws(() => mapJobType(value))
+      assert.throws(() => mapPostage(value))
+      assert.throws(() => mapDistType(value))
+    }
+  })
+
   it('maps postcard formats to Post Card with dimensions', () => {
     assert.deepEqual(mapJobType('postcard_4x6'), {
       jobtype: 'Post Card',
@@ -158,12 +195,12 @@ describe('field mapping', () => {
 
   it('splits our postage option into Redstone class + type', () => {
     assert.deepEqual(mapPostage('first_class_forever'), {
-      postage_class: 'First Class',
+      postage_class: 'Full Rate (Stamp Only)',
       postage_type: 'Stamp',
     })
     assert.deepEqual(mapPostage('standard'), {
       postage_class: 'Standard',
-      postage_type: 'Permit',
+      postage_type: 'Permit Imprint',
     })
   })
 
@@ -181,6 +218,7 @@ describe('buildOrderPayload', () => {
     dataUrl: 'https://abc.supabase.co/x.csv?token=t',
     artUrl: 'https://abc.supabase.co/x.pdf?token=t',
     mailPieceFormat: 'postcard_4x6',
+    printColor: '4/1' as const,
     postageType: 'first_class_forever',
     serviceLevel: 'full_service',
     dueDate: '2026-08-08',
@@ -189,21 +227,35 @@ describe('buildOrderPayload', () => {
 
   it('carries every field Redstone requires', () => {
     const p = buildOrderPayload(base)
-    for (const key of ['id', 'name', 'duedate', 'jobtype', 'qty_est', 'notes', 'api_type', 'data']) {
+    for (const key of ['id', 'name', 'duedate', 'jobtype', 'qty_est', 'notes', 'files']) {
       assert.ok(p[key] !== undefined, `missing required field: ${key}`)
     }
-    assert.equal(p.id, base.orderId, 'our order id is the idempotency key')
-    assert.equal(p.qty_est, '500', 'qty_est must be a string')
-    assert.equal(p.api_type, 'json')
+    assert.equal(p.id, base.orderId)
+    assert.equal(p.qty_est, 500)
+    assert.deepEqual([p.postcardH,p.postcardW,p.color,p.bleeds],[4,6,'4/1',true])
+    assert.deepEqual(p.files, [{ type:'data', url:base.dataUrl }, { type:'art', url:base.artUrl }])
+    for (const key of ['api_type','streetview','response_boost','dist_type','purpose','approved']) {
+      assert.equal(key in p,false)
+    }
+  })
+
+  it('requires the artwork, validated identifier and postcard color even for a simulation', () => {
+    assert.equal(buildOrderPayload({ ...base, printColor:'4/4' }).color, '4/4')
+    for (const change of [{ printColor:undefined },{ artUrl:'' },{ orderId:' ' },{ orderId:'x'.repeat(101) }]) {
+      assert.throws(() => buildOrderPayload({ ...base, ...change }))
+    }
   })
 
   it('propagates test mode so a live order is never sent by accident', () => {
     assert.equal(buildOrderPayload(base).api_test, true)
-    assert.equal(buildOrderPayload({ ...base, apiTest: false }).api_test, false)
+    assert.equal(buildOrderPayload({ ...base, apiTest: false, notes: 'Verified option' }).api_test, false)
   })
 
-  it('omits art entirely when there is no proof', () => {
-    assert.ok(!('art' in buildOrderPayload({ ...base, artUrl: null })))
+  it('requires artwork and explicit instructions for a live handoff', () => {
+    assert.throws(() => buildOrderPayload({ ...base, artUrl: null, apiTest: false, notes: 'Verified option' }))
+    assert.throws(() => buildOrderPayload({ ...base, apiTest: false }))
+    assert.throws(() => buildOrderPayload({ ...base, apiTest: false, notes: 'x'.repeat(501) }))
+    assert.throws(() => buildOrderPayload({ ...base, apiTest: false, notes: 'Confirmed', serviceLevel: 'ship_processed' }))
   })
 
   it('refuses to build a payload pointing at unreachable storage', () => {

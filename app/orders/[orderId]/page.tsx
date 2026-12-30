@@ -1,19 +1,17 @@
 "use client"
 
-import { use, useEffect, useState } from 'react'
+import { use } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, Download, Eye, Mail, AlertCircle, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Check, Mail, AlertCircle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { OrderStatusBadge } from '@/components/orders/order-status-badge'
-import { ORDER_STATUS_STEPS, statusProgress, type OrderSummary } from '@/lib/orders/order-summary'
-import { ConfirmActionDialog, formatUsd } from '@/components/orders/confirm-action-dialog'
-
-interface OrderResponse {
-  order: OrderSummary
-}
+import { ArchivedProof, OrderProof, useOrderProof } from '@/components/orders/order-proof'
+import { ORDER_STATUS_STEPS, orderRecoveryMessage, statusProgress } from '@/lib/orders/order-summary'
+import { ProofDecision } from '@/components/orders/proof-decision'
+import { useCustomerOrders } from '@/hooks/use-customer-orders'
 
 function formatDate(iso: string | null): string {
   if (!iso) return ''
@@ -28,60 +26,9 @@ function formatDate(iso: string | null): string {
 
 export default function OrderStatusPage({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = use(params)
-  const [data, setData] = useState<OrderResponse | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [deciding, setDeciding] = useState(false)
-  const [decisionError, setDecisionError] = useState<string | null>(null)
-  const [pendingAction, setPendingAction] = useState<'approve' | 'reject' | null>(null)
-
-  // Both decisions route through ConfirmActionDialog. Approving is the only
-  // irreversible action in the customer flow — it captures the payment and
-  // releases the job to the printer — so it must not be reachable in one tap.
-  const decide = async (action: 'approve' | 'reject') => {
-    setDeciding(true)
-    setDecisionError(null)
-    try {
-      const res = await fetch(`/api/orders/${orderId}/approve`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
-      })
-      const body = await res.json()
-      if (!res.ok) throw new Error(body.error || 'Failed to record your decision')
-      await load()
-    } catch (e) {
-      setDecisionError(e instanceof Error ? e.message : 'Failed to record your decision')
-    } finally {
-      setDeciding(false)
-    }
-  }
-
-  const load = async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const res = await fetch(`/api/orders/${orderId}`)
-      if (!res.ok) {
-        throw new Error(res.status === 404 ? 'Order not found' : 'Failed to load order')
-      }
-      setData(await res.json())
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load order')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderId])
-
-  const order = data?.order
-  // What capture will actually take: the authorized hold, falling back to the
-  // order total if the hold amount was never recorded.
-  const captureAmount = order?.amountAuthorized ?? order?.total ?? 0
+  const { orders, account, error, loading, load } = useCustomerOrders(orderId)
+  const order = orders[0]?.id === orderId ? orders[0] : undefined
+  const proof = useOrderProof(order)
   const progress = order ? statusProgress(order.displayStatus) : -1
   const offPath = order && progress === -1
   const historyFor = (status: string): string | null => {
@@ -111,10 +58,16 @@ export default function OrderStatusPage({ params }: { params: Promise<{ orderId:
           <AlertCircle className="h-4 w-4" />
           <AlertDescription className="flex items-center justify-between">
             <span>{error}</span>
-            <Button variant="outline" size="sm" onClick={load}>
-              <RefreshCw className="mr-2 h-3 w-3" />
-              Retry
-            </Button>
+            {account === null ? (
+              <Button variant="outline" size="sm" asChild>
+                <Link href={'/?auth=login&redirectedFrom=' + encodeURIComponent('/orders/' + orderId)}>Sign in</Link>
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={load}>
+                <RefreshCw className="mr-2 h-3 w-3" />
+                Retry
+              </Button>
+            )}
           </AlertDescription>
         </Alert>
       ) : order ? (
@@ -124,7 +77,7 @@ export default function OrderStatusPage({ params }: { params: Promise<{ orderId:
               <h1 className="text-2xl font-bold tracking-tight">
                 Order <span className="font-mono">#{order.id.split('-')[0].toUpperCase()}</span>
               </h1>
-              <p className="text-sm text-gray-500">Placed {formatDate(order.submittedAt)}</p>
+              <p className="text-sm text-gray-500">{order.displayStatus==='draft' ? 'Created' : 'Order date'} {formatDate(order.submittedAt)}</p>
             </div>
             <OrderStatusBadge status={order.displayStatus} />
           </div>
@@ -134,11 +87,11 @@ export default function OrderStatusPage({ params }: { params: Promise<{ orderId:
             <CardContent className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-3">
               <div>
                 <div className="text-xs uppercase tracking-wide text-gray-500">Total</div>
-                <div className="text-lg font-semibold">${order.total.toFixed(2)}</div>
+                <div className="text-lg font-semibold">{order.totalUnavailable ? 'Unavailable' : '$'+order.total.toFixed(2)}</div>
               </div>
               <div>
                 <div className="text-xs uppercase tracking-wide text-gray-500">Mail pieces</div>
-                <div className="text-lg font-semibold">{order.recordCount.toLocaleString()}</div>
+                <div className="text-lg font-semibold">{order.recordCount > 0 ? order.recordCount.toLocaleString() : 'Unavailable'}</div>
               </div>
               <div>
                 <div className="text-xs uppercase tracking-wide text-gray-500">Mail class</div>
@@ -161,7 +114,7 @@ export default function OrderStatusPage({ params }: { params: Promise<{ orderId:
           </Card>
 
           {/* Proof access */}
-          {order.proofUrl && (
+          {order.proofUrl && (order.displayStatus !== 'proof_ready' || !order.proofRevision) && (
             <Card className="mb-6 border-amber-200 bg-amber-50">
               <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5">
                 <div className="flex items-center gap-3">
@@ -171,67 +124,25 @@ export default function OrderStatusPage({ params }: { params: Promise<{ orderId:
                     <div className="text-sm text-amber-700">Print-accurate PDF of your mail piece</div>
                   </div>
                 </div>
-                <div className="flex gap-2">
-                  <Button asChild variant="outline" size="sm">
-                    <a href={order.proofUrl} target="_blank" rel="noreferrer">
-                      <Eye className="mr-2 h-4 w-4" />
-                      View
-                    </a>
-                  </Button>
-                  <Button asChild variant="outline" size="sm">
-                    <a href={order.proofUrl} download>
-                      <Download className="mr-2 h-4 w-4" />
-                      Download
-                    </a>
-                  </Button>
-                </div>
+                <ArchivedProof key={order.proofUrl} url={order.proofUrl} />
               </CardContent>
             </Card>
           )}
 
-          {/* Proof decision — the capture moment */}
-          {order.displayStatus === 'proof_ready' && (
-            <Card className="mb-6 border-2 border-amber-300">
-              <CardHeader>
-                <CardTitle className="text-base">Approve your proof</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <p className="text-sm text-gray-600">
-                  Review the proof above carefully. Approving locks the design for production and
-                  captures your authorized payment. Rejecting parks the order — nothing is charged.
-                </p>
-                {decisionError && (
-                  <Alert variant="destructive">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertDescription>{decisionError}</AlertDescription>
-                  </Alert>
-                )}
-                <div className="flex gap-3">
-                  <Button
-                    onClick={() => setPendingAction('approve')}
-                    disabled={deciding}
-                    className="bg-amber-500 text-white hover:bg-amber-600"
-                  >
-                    {deciding ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
-                    Approve & capture payment
-                  </Button>
-                  <Button variant="outline" onClick={() => setPendingAction('reject')} disabled={deciding}>
-                    Reject proof
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+          <ProofDecision
+            key={[account, order.id, order.proofRevision, order.mailingReview, order.paymentReview].join('/')}
+            account={account} order={order} proofReady={proof.reviewed} retry={load}
+          >
+            {order.proofRevision || !order.proofUrl ? (
+              <OrderProof file={proof.file} retry={load} onDisplay={proof.onDisplay} />
+            ) : <p>This proof needs support review before payment.</p>}
+          </ProofDecision>
 
           {/* Off-path banner */}
-          {offPath && (
+          {offPath && !order.mailingReview && (
             <Alert variant="destructive" className="mb-6">
               <AlertCircle className="h-4 w-4" />
-              <AlertDescription>
-                {order.displayStatus === 'cancelled'
-                  ? 'This order was cancelled. No payment was captured.'
-                  : 'The proof was rejected. Our team will follow up, or contact support@yellowlettershop.com.'}
-              </AlertDescription>
+              <AlertDescription>{orderRecoveryMessage(order)}</AlertDescription>
             </Alert>
           )}
 
@@ -283,46 +194,6 @@ export default function OrderStatusPage({ params }: { params: Promise<{ orderId:
           </Card>
         </>
       ) : null}
-
-      <ConfirmActionDialog
-        open={pendingAction !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingAction(null)
-        }}
-        tone={pendingAction === 'approve' ? 'commit' : 'default'}
-        title={
-          pendingAction === 'approve'
-            ? 'Charge your card and send this to print?'
-            : 'Reject this proof?'
-        }
-        amount={pendingAction === 'approve' ? captureAmount : undefined}
-        amountCaption="Charged now — this cannot be undone"
-        description={
-          pendingAction === 'approve'
-            ? 'Approving captures the payment you authorized and releases your job to the printer. Please make sure the proof is exactly right.'
-            : 'Your order will be parked and no payment will be captured. Our team will follow up with you.'
-        }
-        consequences={
-          pendingAction === 'approve'
-            ? [
-                'Your card is charged the amount above.',
-                'The design is locked and cannot be changed.',
-                `${order?.recordCount?.toLocaleString() ?? 'Your'} mail pieces go into production.`,
-              ]
-            : ['No payment is captured.', 'Your authorization hold is released.']
-        }
-        confirmLabel={
-          pendingAction === 'approve'
-            ? `Charge ${formatUsd(captureAmount)} and print`
-            : 'Reject proof'
-        }
-        isPending={deciding}
-        onConfirm={() => {
-          const action = pendingAction
-          setPendingAction(null)
-          if (action) decide(action)
-        }}
-      />
     </div>
   )
 }

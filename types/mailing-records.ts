@@ -15,13 +15,14 @@ export interface SupabaseMailingListRecord {
   zip_code: string | null
   phone: string | null
   email: string | null
-  status: 'active' | 'doNotContact' | 'returnedMail'
+  status: 'active' | 'doNotContact' | 'returnedMail' | null
   external_id: string | null
-  created_at: string
-  modified_at: string | null
+  created_at: string | null
+  modified_at?: string | null
+  updated_at?: string | null
   modified_by: string | null
-  tags: Array<{ id: string; name: string }>
-  campaigns: Array<{ id: string; name: string; status: string }>
+  tags?: Array<{ id: string; name: string }>
+  campaigns?: Array<{ id: string; name: string; status: string }>
 }
 
 export interface MailingRecordUI {
@@ -36,7 +37,7 @@ export interface MailingRecordUI {
   zipCode: string
   phone: string
   email: string
-  status: 'active' | 'doNotContact' | 'returnedMail'
+  status: 'active' | 'doNotContact' | 'returnedMail' | 'review'
   externalId: string
   createdAt: string
   modifiedAt: string

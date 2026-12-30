@@ -57,8 +57,9 @@ describe('buildRecipientCsv', () => {
     const lines = csv.trim().split('\n')
     assert.equal(
       lines[0],
-      'Record_ID,First_Name,Last_Name,Address_1,Address_2,City,State,Zip_Code,Company,Email,Phone'
+      'Record_ID,First_Name,Last_Name,Address_1,Address_2,City,State,Zip_Code,Company'
     )
+    assert.doesNotMatch(csv, /a@x\.com|5551234567/)
     assert.ok(lines[1].includes('"1 Main St, Apt 2"'))
     assert.ok(lines[1].includes('"Acme ""Co"""'))
     assert.ok(lines[1].startsWith('1,'))
@@ -157,8 +158,11 @@ describe('applyDispatchTransition', () => {
     assert.equal(applyDispatchTransition('accepted', 'accepted').ok, false)
   })
 
-  it('failed is always reachable and does not move the order', () => {
+  it('allows rejection before shipment but never rolls back a shipped or delivered job', () => {
     assert.deepEqual(applyDispatchTransition('sent', 'failed'), { ok: true, orderStatus: null })
-    assert.deepEqual(applyDispatchTransition('shipped', 'failed'), { ok: true, orderStatus: null })
+    for (const stage of ['shipped', 'delivered', 'failed', 'unknown', 'constructor']) {
+      assert.equal(applyDispatchTransition(stage, 'failed').ok, false)
+    }
+    assert.equal(applyDispatchTransition('sent', 'delivered').ok, false)
   })
 })

@@ -1,122 +1,41 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { NextRequest } from 'next/server'
+import { z } from 'zod'
+import { withAuth } from '@/lib/auth/middleware'
+import { cancelPending, report } from '@/lib/bulk-operations/reports'
+import { callerTables, privateListResponse } from '@/lib/mailing-lists/paused-routes'
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export { rejectListChange as DELETE } from '@/lib/mailing-lists/paused-routes'
+
+type Context = { params: Promise<{ id: string }> }
+const cancel = z.object({ action: z.literal('cancel') }).strict()
+
+const access = (cancelling: boolean) => withAuth<Context>(async (request, { userId }, context) => {
+  const id = z.string().uuid().safeParse((await context.params).id)
+  if (!id.success) return privateListResponse({ error: 'Choose a job.' }, 400)
+  if (cancelling && request.method !== 'PATCH') return privateListResponse({ error: 'Use PATCH.' }, 405)
+  if (cancelling && !cancel.safeParse(await request.json().catch(() => null)).success) {
+    return privateListResponse({ error: 'Only pending jobs can be cancelled.' }, 400)
+  }
   try {
-    const supabase = await createSupabaseServerClient()
-    const operationId = params.id
-    
-    // Get current user
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const scope = { owner: userId, db: await callerTables(request) }
+    const operation = cancelling ? await cancelPending(scope, id.data) : await report(scope, id.data)
+    if (!operation) return privateListResponse({ error: 'Job unavailable.' }, 404)
+    return privateListResponse({ operation }, 200)
+  } catch {
+    return cancelling
+      ? privateListResponse({ error: 'We could not confirm cancellation. Check the saved job.' }, 409)
+      : privateListResponse({ error: 'Job unavailable.' }, 503)
+  }
+})
 
-    // Get operation details
-    const { data: operation, error } = await supabase
-      .from('bulk_operations')
-      .select('*')
-      .eq('id', operationId)
-      .eq('user_id', user.id)
-      .single()
-
-    if (error) {
-      return NextResponse.json({ error: 'Operation not found' }, { status: 404 })
-    }
-
-    // Get batch details if available
-    const { data: batches } = await supabase
-      .from('bulk_operation_batches')
-      .select('*')
-      .eq('operation_id', operationId)
-      .order('batch_number')
-
-    return NextResponse.json({ 
-      operation,
-      batches: batches || []
-    })
-  } catch (error) {
-    console.error('Error fetching bulk operation:', error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+function job(cancelling: boolean) {
+  const handler = access(cancelling)
+  return async (request: NextRequest, context: Context) => {
+    const response = await handler(request, context)
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
   }
 }
 
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  try {
-    const supabase = await createSupabaseServerClient()
-    const operationId = params.id
-    const body = await request.json()
-    
-    // Get current user
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    // Only allow cancellation
-    if (body.action !== 'cancel') {
-      return NextResponse.json({ error: 'Only cancellation is allowed' }, { status: 400 })
-    }
-
-    // Cancel the operation
-    const { data: operation, error } = await supabase
-      .from('bulk_operations')
-      .update({
-        status: 'cancelled',
-        completed_at: new Date().toISOString()
-      })
-      .eq('id', operationId)
-      .eq('user_id', user.id)
-      .eq('status', 'pending')
-      .select()
-      .single()
-
-    if (error) {
-      return NextResponse.json({ error: 'Cannot cancel operation' }, { status: 400 })
-    }
-
-    return NextResponse.json({ operation })
-  } catch (error) {
-    console.error('Error updating bulk operation:', error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
-  }
-}
-
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  try {
-    const supabase = await createSupabaseServerClient()
-    const operationId = params.id
-    
-    // Get current user
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    // Only allow deletion of completed/failed/cancelled operations
-    const { error } = await supabase
-      .from('bulk_operations')
-      .delete()
-      .eq('id', operationId)
-      .eq('user_id', user.id)
-      .in('status', ['completed', 'failed', 'cancelled'])
-
-    if (error) {
-      return NextResponse.json({ error: 'Cannot delete operation' }, { status: 400 })
-    }
-
-    return NextResponse.json({ success: true })
-  } catch (error) {
-    console.error('Error deleting bulk operation:', error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
-  }
-}
+export const GET = job(false)
+export const PATCH = job(true)

@@ -18,13 +18,11 @@ import {
   Settings,
   LogOut,
   Menu,
-  List,
   Users,
   FileText,
   DollarSign,
   Palette,
   Shield,
-  Bell,
   LayoutDashboard,
 } from 'lucide-react';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
@@ -34,6 +32,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
 import { User } from '@supabase/supabase-js';
 import { handleProtectedAction } from '@/lib/auth/auth-utils';
+import { endPrivateReview } from '@/lib/reconciliation/access-signal';
 
 export function Header() {
   const [user, setUser] = useState<User | null>(null);
@@ -73,12 +72,6 @@ export function Header() {
     { href: '/design/customize', label: 'New Design', icon: Palette, requiresAuth: true },
     { href: '/templates', label: 'Templates', icon: FileText, requiresAuth: false },
     {
-      href: '/mailing-services/build-lists',
-      label: 'Build a List',
-      icon: List,
-      requiresAuth: true,
-    },
-    {
       href: '/mailing-services/mailing-list-manager',
       label: 'Mailing List Manager',
       icon: Users,
@@ -109,6 +102,7 @@ export function Header() {
     
     // Set up auth state listener first
     const subscription = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') endPrivateReview();
       const currentUser = session?.user ?? null;
       setUser(currentUser);
       setIsLoading(false); // Ensure loading is false on any auth change
@@ -139,7 +133,7 @@ export function Header() {
     return () => {
       if (subscription) subscription.unsubscribe();
     };
-  }, [router]);
+  }, [router, supabase.auth]);
 
 
   // Open global auth modal with desired mode
@@ -156,6 +150,7 @@ export function Header() {
   // Handle logout
   const handleLogout = () => {
     if (!supabase) return;
+    endPrivateReview();
     supabase.auth
       .signOut()
       .then(() => {

@@ -1,3 +1,4 @@
+import { blockListChange } from '@/lib/mailing-lists/list-recovery'
 import { createClient } from '@/utils/supabase/client'
 import type { 
   ChangeHistory, 
@@ -18,8 +19,8 @@ export interface ChangeTrackingOptions {
 
 export interface RecordChangeOptions extends ChangeTrackingOptions {
   fieldName?: string
-  oldValue?: any
-  newValue?: any
+  oldValue?: unknown
+  newValue?: unknown
 }
 
 /**
@@ -98,10 +99,11 @@ export async function recordBatchChanges(
 export async function createSnapshot(
   resourceType: ResourceType,
   resourceId: string,
-  snapshotData: any,
+  snapshotData: unknown,
   snapshotType: 'auto' | 'manual' | 'pre_destructive' = 'auto',
   description?: string
 ): Promise<DataSnapshot | null> {
+  if (resourceType === 'mailing_list' || resourceType === 'mailing_list_record') return blockListChange()
   const supabase = createClient()
   
   const { data: { user } } = await supabase.auth.getUser()
@@ -143,6 +145,8 @@ export async function getUserChangeHistory(
     .from('change_history')
     .select('*')
     .eq('user_id', user.id)
+    .neq('resource_type', 'mailing_list')
+    .neq('resource_type', 'mailing_list_record')
     .eq('is_undoable', true)
     .is('undone_at', null)
     .order('sequence_number', { ascending: false })
@@ -175,6 +179,8 @@ export async function getNextRedoChange(): Promise<ChangeHistory | null> {
     .from('change_history')
     .select('*')
     .eq('user_id', user.id)
+    .neq('resource_type', 'mailing_list')
+    .neq('resource_type', 'mailing_list_record')
     .eq('is_undoable', true)
     .not('undone_at', 'is', null)
     .order('undone_at', { ascending: false })
@@ -202,6 +208,8 @@ export async function markChangeAsUndone(changeId: string): Promise<void> {
     })
     .eq('id', changeId)
     .eq('user_id', user.id)
+    .neq('resource_type', 'mailing_list')
+    .neq('resource_type', 'mailing_list_record')
 
   if (error) throw error
 }
@@ -223,6 +231,8 @@ export async function markChangeAsRedone(changeId: string): Promise<void> {
     })
     .eq('id', changeId)
     .eq('user_id', user.id)
+    .neq('resource_type', 'mailing_list')
+    .neq('resource_type', 'mailing_list_record')
 
   if (error) throw error
 }
@@ -240,6 +250,8 @@ export async function getBatchChanges(batchId: string): Promise<ChangeHistory[]>
     .from('change_history')
     .select('*')
     .eq('user_id', user.id)
+    .neq('resource_type', 'mailing_list')
+    .neq('resource_type', 'mailing_list_record')
     .eq('batch_id', batchId)
     .order('sequence_number', { ascending: true })
 
@@ -248,7 +260,7 @@ export async function getBatchChanges(batchId: string): Promise<ChangeHistory[]>
 }
 
 /**
- * Clears all undo history for the current user
+ * List history is retained. Its recovery is separate from generic undo.
  */
 export async function clearUndoHistory(): Promise<void> {
   const supabase = createClient()
@@ -260,6 +272,8 @@ export async function clearUndoHistory(): Promise<void> {
     .from('change_history')
     .delete()
     .eq('user_id', user.id)
+    .neq('resource_type', 'mailing_list')
+    .neq('resource_type', 'mailing_list_record')
 
   if (error) throw error
 }

@@ -5,6 +5,7 @@ export interface ListDataSelection {
   useMailingData: boolean
   dataSource?: 'upload' | 'mlm_select' | 'manual_entry' | 'melissa_data'
   uploadedFile?: File
+  totalRecords?: number
   selectedListId?: string
   selectedRecords?: string[]
   manualRecords?: ManualRecord[]
@@ -47,6 +48,8 @@ export interface MelissaDataCriteria {
 }
 
 export interface ValidationResults {
+  validationMode?: 'live' | 'skipped_dev'
+  cassCertified?: boolean
   totalRecords: number
   deliverableRecords: number
   undeliverableRecords: number
@@ -97,7 +100,7 @@ export interface MailingOptionsConfig {
   serviceLevel: 'full_service' | 'ship_processed' | 'print_only'
   postageType?: 'first_class_forever' | 'first_class_discounted' | 'standard'
   includePostage: boolean
-  mailPieceFormat?: 'postcard_4x6' | 'postcard_5x7' | 'letter_8_5x11' | 'letter_folded'
+  mailPieceFormat?: import('@/lib/orders/pricing').MailPieceFormat
   paperStock?: 'standard_14pt' | 'premium_16pt' | 'luxury_18pt'
   finish?: 'matte' | 'gloss' | 'uv_coating'
   shippingAddress?: {
@@ -133,6 +136,11 @@ export interface FPDDesignData {
 }
 
 export interface PricingBreakdown {
+  quoteRevision?: string
+  // Ephemeral sample review, stripped from drafts along with the quote.
+  previewId?: string
+  previewExpiresAt?: number
+  recordCount?: number
   basePrice: number
   addOnServices: AddOnService[]
   postageCharges: number
@@ -155,6 +163,9 @@ export interface AddOnService {
 // designLocked covers the artwork, termsAccepted bundles terms + privacy +
 // the non-refundable notice (the checkbox label spells all three out).
 export interface OrderApproval {
+  approvalId?: string
+  quoteRevision?: string
+  previewId?: string
   designLocked: boolean
   termsAccepted: boolean
   approvedAt?: Date
@@ -183,6 +194,10 @@ export interface OrderState {
     columnMapping?: ColumnMappingData
   }
   addressValidation?: ValidationResults
+  /** A known job awaiting a successful read. Never permits progression. */
+  validationReview?: ValidationResults
+  /** An earlier draft may include a second reference. Reject disagreements. */
+  validationJobId?: string
   designAndContent?: {
     contactCard?: ContactCardSelection
     design?: FPDDesignData
@@ -254,8 +269,10 @@ export interface OrderWorkflowContextType {
   goToStep: (step: number) => void
   nextStep: () => void
   previousStep: () => void
-  saveDraft: () => Promise<void>
-  loadDraft: (draftId: string) => Promise<void>
+  saveDraft: () => Promise<string | undefined>
+  loadDraft: (draftId: string, signal?: AbortSignal) => Promise<string | undefined>
+  waitForPreviewSave: (signal: AbortSignal) => Promise<void>
+  verifyReviewDraft: (signal: AbortSignal) => Promise<void>
   validateCurrentStep: (stateOverride?: OrderState) => StepValidation
   submitOrder: (overrides?: Partial<OrderState>) => Promise<{ success: boolean, orderId?: string, error?: string }>
 }
@@ -281,16 +298,8 @@ export function getStepById(id: number) {
   return ORDER_STEPS.find(step => step.id === id)
 }
 
-export function isStepRequired(stepKey: OrderStepKey, orderState: OrderState): boolean {
-  switch (stepKey) {
-    case 'address_validation':
-      // Address validation required if using mailing data
-      return orderState.dataAndMapping?.listData.useMailingData ??
-             orderState.listData?.useMailingData ?? true
-    case 'campaign_settings':
-      // Campaign settings always required for configuration
-      return true
-    default:
-      return true
-  }
+export const isStepRequired: (stepKey: OrderStepKey, orderState: OrderState) => boolean = () => {
+  // Every supported mailing requires a current recipient check. An old
+  // useMailingData preference cannot turn a mailing into a print-only order.
+  return true
 }

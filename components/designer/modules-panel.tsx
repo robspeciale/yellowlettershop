@@ -17,7 +17,7 @@ interface ModulesPanelProps {
   isLoadingImages: boolean
   isUploadingImage: boolean
   imagePickerMode: "insert" | "replace"
-  onUploadImage: (file: File, name: string) => Promise<void>
+  onUploadImage: (file: File, name: string) => Promise<boolean>
   onInsertImage: (asset: DesignerImageAsset) => void
 }
 

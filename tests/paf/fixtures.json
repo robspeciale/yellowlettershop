@@ -1,0 +1,42 @@
+{
+  "version": "paf-v1",
+  "scope": {
+    "yls": "team-a",
+    "tessaras": "workspace-a",
+    "supplier": "supplier-a"
+  },
+  "ownerRef": "owner-a",
+  "details": {
+    "company": "Example Orchard",
+    "firstName": "Avery",
+    "lastName": "Example",
+    "title": "Manager",
+    "email": "avery@example.invalid",
+    "street": "100 Example Lane",
+    "city": "Example",
+    "state": "NY",
+    "zip": "10001",
+    "phone": "2025550101",
+    "naics": "111339"
+  },
+  "cases": {
+    "signup-cass": "independent",
+    "first-use": "hold",
+    "race": "one-cycle",
+    "uncertain-send": "reconcile",
+    "approval": "verify-in-app",
+    "wrong-scope": "deny",
+    "protected-fields": "redact",
+    "stale": "hold",
+    "revocation": "block-one",
+    "withdrawal": "block-all",
+    "recovery": "reconcile",
+    "retry-conflict": "deny",
+    "version": "hold",
+    "job-binding": "single-use",
+    "retention": "purge",
+    "billing-rights": "independent",
+    "restart-revocation": "hold",
+    "withdraw-during-send": "reconcile"
+  }
+}

@@ -1,121 +1,56 @@
 "use client"
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { OrderStepProps, ContactCard } from '@/types/orders'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { 
   User, 
   Plus, 
   Check, 
-  Edit3, 
   MapPin, 
   Mail, 
   Phone,
   Building,
-  Star,
-  AlertCircle
+  Star
 } from 'lucide-react'
 import { useOrderWorkflow } from '../OrderProvider'
-import { useToast } from '@/components/ui/use-toast'
 import { ContactCardForm } from '../contact-card-form'
+import { hasSavedSender } from '@/lib/orders/wizard-state'
 
-export function ContactCardsStep({ orderState }: OrderStepProps) {
-  const { updateOrderState, nextStep, previousStep } = useOrderWorkflow()
-  const { toast } = useToast()
-  const [contactCards, setContactCards] = useState<ContactCard[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+export function ContactCardsStep({ orderState, onNext }: OrderStepProps) {
+  const { updateOrderState, previousStep, senders } = useOrderWorkflow()
   const [showCreateForm, setShowCreateForm] = useState(false)
-  const [selectedCardId, setSelectedCardId] = useState<string | null>(
-    orderState.contactCard?.contactCardId || null
-  )
-
-  // Load contact cards on component mount
+  const selected = orderState.designAndContent?.contactCard ?? orderState.contactCard
+  const { cards: contactCards, pending, error, message, refresh } = senders
+  const selectedCardId = senders.ready ? selected?.contactCardId : undefined
+  const summary = senders.ready ? selected?.contactCardData : undefined
+  const firstLoad = useRef(true)
   useEffect(() => {
-    loadContactCards()
-  }, [])
-
-  const loadContactCards = async () => {
-    try {
-      const response = await fetch('/api/contact-cards')
-      if (!response.ok) {
-        throw new Error('Failed to load contact cards')
-      }
-      
-      const cards = await response.json()
-      
-      // Transform supabase format to order workflow format
-      const transformedCards = cards.map((card: any) => ({
-        id: card.id,
-        firstName: card.first_name,
-        lastName: card.last_name,
-        company: card.company,
-        address: {
-          address_line_1: card.street_address,
-          address_line_2: card.suite_unit_apt,
-          city: card.city,
-          state: card.state,
-          zip_code: card.zip_code
-        },
-        email: card.email,
-        phone: card.phone,
-        isDefault: card.is_default,
-        userId: card.user_id,
-        createdAt: new Date(card.created_at),
-        updatedAt: new Date(card.updated_at)
-      }))
-      
-      setContactCards(transformedCards)
-      
-      // Auto-select default card if none selected
-      if (!selectedCardId && transformedCards.length > 0) {
-        const defaultCard = transformedCards.find((card: ContactCard) => card.isDefault)
-        if (defaultCard) {
-          setSelectedCardId(defaultCard.id)
-          handleCardSelect(defaultCard)
-        }
-      }
-    } catch (error) {
-      console.error('Failed to load contact cards:', error)
-      toast({
-        title: "Load failed",
-        description: "Unable to load contact cards. Please try again.",
-        variant: "destructive"
-      })
-    } finally {
-      setIsLoading(false)
+    // A changed or removed selection must never become another brand's default.
+    if (!firstLoad.current || pending) return
+    firstLoad.current = false
+    if (error || selected || orderState.contactCard || orderState.designAndContent?.contactCard) return
+    const defaults = contactCards.filter(card => card.isDefault)
+    if (defaults.length === 1) {
+      const card = defaults[0]
+      updateOrderState({ contactCard: { contactCardId: card.id, contactCardData: card } })
     }
-  }
+  }, [contactCards, error, pending, selected, orderState.contactCard, orderState.designAndContent, updateOrderState])
 
-  const handleCardSelect = (card: ContactCard) => {
-    setSelectedCardId(card.id)
-    updateOrderState({
-      contactCard: {
-        contactCardId: card.id,
-        contactCardData: card
-      }
-    })
+  function handleCardSelect(card: ContactCard) {
+    if (pending || error || selectedCardId === card.id) return
+    updateOrderState({ contactCard: { contactCardId: card.id, contactCardData: card } })
   }
-
-  const handleCreateNew = () => {
-    setShowCreateForm(true)
-  }
-
-  const canProceed = () => {
-    return selectedCardId && orderState.contactCard
-  }
-
-  if (isLoading) {
+  const handleCreateNew = () => setShowCreateForm(true)
+  const canProceed = () => senders.ready && hasSavedSender(orderState)
+  if (!showCreateForm && (pending || error)) {
     return (
-      <div className="max-w-4xl mx-auto space-y-6">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading contact cards...</p>
-        </div>
+      <div className="mx-auto max-w-4xl space-y-3 py-6">
+        <p role={error ? 'alert' : 'status'}>{message}</p>
+        {error && <Button variant="outline" onClick={refresh}>Try again</Button>}
       </div>
     )
   }
@@ -125,26 +60,31 @@ export function ContactCardsStep({ orderState }: OrderStepProps) {
       <div className="text-center">
         <h2 className="text-3xl font-bold text-gray-900 mb-2">Contact Cards</h2>
         <p className="text-gray-600">
-          Select the sender information that will appear on your mail pieces
+          Choose the name and return address for this mailing.
         </p>
       </div>
 
-      {/* Information Alert */}
-      <Alert>
-        <User className="h-4 w-4" />
-        <AlertDescription>
-          Contact cards contain the sender information (return address) that will be printed on your mail pieces. 
-          This information is also used for variable injection when personalizing your designs.
-        </AlertDescription>
-      </Alert>
+      {message && selected && <Alert role="alert"><AlertDescription>{message}</AlertDescription></Alert>}
+      {senders.incomplete > 0 && (
+        <p role="status">Some senders need more information. Complete their details in Contact Cards before using them here.</p>
+      )}
 
       {/* Contact Cards Grid */}
       {contactCards.length > 0 && (
         <div className="grid gap-4 md:grid-cols-2">
           {contactCards.map((card) => (
-            <Card 
+            <Card
               key={card.id}
-              className={`cursor-pointer transition-all border-2 ${
+              role="button"
+              tabIndex={0}
+              aria-pressed={selectedCardId === card.id}
+              onKeyDown={event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  handleCardSelect(card)
+                }
+              }}
+              className={`min-w-0 cursor-pointer break-words border-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-700 ${
                 selectedCardId === card.id 
                   ? 'border-blue-500 bg-blue-50' 
                   : 'border-gray-200 hover:border-gray-300'
@@ -152,7 +92,7 @@ export function ContactCardsStep({ orderState }: OrderStepProps) {
               onClick={() => handleCardSelect(card)}
             >
               <CardHeader className="pb-3">
-                <CardTitle className="flex items-center justify-between text-lg">
+                <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-lg">
                   <div className="flex items-center space-x-2">
                     <User className="h-5 w-5" />
                     <span>{card.firstName} {card.lastName}</span>
@@ -193,7 +133,7 @@ export function ContactCardsStep({ orderState }: OrderStepProps) {
                 
                 <div className="flex items-center space-x-2 text-sm">
                   <Mail className="h-4 w-4 text-gray-400" />
-                  <span>{card.email}</span>
+                  <span className="min-w-0 break-all">{card.email}</span>
                 </div>
                 
                 <div className="flex items-center space-x-2 text-sm">
@@ -241,7 +181,7 @@ export function ContactCardsStep({ orderState }: OrderStepProps) {
       )}
 
       {/* Selected Card Summary */}
-      {selectedCardId && orderState.contactCard && (
+      {canProceed() && summary?.address && (
         <Card className="bg-green-50 border-green-200">
           <CardHeader>
             <CardTitle className="flex items-center space-x-2 text-green-800">
@@ -252,30 +192,30 @@ export function ContactCardsStep({ orderState }: OrderStepProps) {
           <CardContent>
             <div className="grid gap-4 md:grid-cols-2">
               <div>
-                <h4 className="font-medium text-green-800 mb-2">Sender Information:</h4>
+                <h4 className="font-medium text-green-800 mb-2">Sender information</h4>
                 <div className="text-sm text-green-700 space-y-1">
-                  <div>{orderState.contactCard.contactCardData.firstName} {orderState.contactCard.contactCardData.lastName}</div>
-                  {orderState.contactCard.contactCardData.company && (
-                    <div>{orderState.contactCard.contactCardData.company}</div>
+                  <div>{summary.firstName} {summary.lastName}</div>
+                  {summary.company && (
+                    <div>{summary.company}</div>
                   )}
-                  <div>{orderState.contactCard.contactCardData.address.address_line_1}</div>
-                  {orderState.contactCard.contactCardData.address.address_line_2 && (
-                    <div>{orderState.contactCard.contactCardData.address.address_line_2}</div>
+                  <div>{summary.address.address_line_1}</div>
+                  {summary.address.address_line_2 && (
+                    <div>{summary.address.address_line_2}</div>
                   )}
                   <div>
-                    {orderState.contactCard.contactCardData.address.city}, {orderState.contactCard.contactCardData.address.state} {orderState.contactCard.contactCardData.address.zip_code}
+                    {summary.address.city}, {summary.address.state} {summary.address.zip_code}
                   </div>
                 </div>
               </div>
               
               <div>
-                <h4 className="font-medium text-green-800 mb-2">Available Variables:</h4>
+                <h4 className="font-medium text-green-800 mb-2">Available variables</h4>
                 <div className="text-sm text-green-700 space-y-1">
-                  <div><code>{"{{sender_first}}"}</code> - {orderState.contactCard.contactCardData.firstName}</div>
-                  <div><code>{"{{sender_last}}"}</code> - {orderState.contactCard.contactCardData.lastName}</div>
-                  <div><code>{"{{sender_company}}"}</code> - {orderState.contactCard.contactCardData.company || 'N/A'}</div>
-                  <div><code>{"{{sender_phone}}"}</code> - {orderState.contactCard.contactCardData.phone}</div>
-                  <div><code>{"{{sender_email}}"}</code> - {orderState.contactCard.contactCardData.email}</div>
+                  <div><code>{"{{sender_first}}"}</code> - {summary.firstName}</div>
+                  <div><code>{"{{sender_last}}"}</code> - {summary.lastName}</div>
+                  <div><code>{"{{sender_company}}"}</code> - {summary.company || 'N/A'}</div>
+                  <div><code>{"{{sender_phone}}"}</code> - {summary.phone}</div>
+                  <div><code>{"{{sender_email}}"}</code> - {summary.email}</div>
                 </div>
               </div>
             </div>
@@ -284,11 +224,9 @@ export function ContactCardsStep({ orderState }: OrderStepProps) {
       )}
 
       {/* Contact Card Creation Form */}
-      <ContactCardForm
-        open={showCreateForm}
-        onOpenChange={setShowCreateForm}
-        onSuccess={loadContactCards}
-      />
+      {showCreateForm && (
+        <ContactCardForm open onOpenChange={setShowCreateForm} onSuccess={refresh} />
+      )}
 
       {/* Navigation */}
       <div className="flex justify-between pt-6 border-t">
@@ -296,7 +234,7 @@ export function ContactCardsStep({ orderState }: OrderStepProps) {
           Back
         </Button>
         <Button 
-          onClick={nextStep}
+          onClick={onNext}
           disabled={!canProceed()}
         >
           Continue to Design

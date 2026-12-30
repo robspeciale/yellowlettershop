@@ -14,6 +14,12 @@ export interface RateLimitDecision {
  */
 export type RateLimitFailureMode = 'open' | 'closed'
 
+// Match the integer arguments and post-increment count in the PostgreSQL RPC.
+const maxCounter = 2_147_483_647
+export function positiveCounter(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= maxCounter
+}
+
 export function rateLimitKey(scope: string, identifier: string | null | undefined): string {
   return `${scope}:${identifier || 'unknown'}`
 }
@@ -28,6 +34,9 @@ export function evaluateRateLimit(
   maxRequests: number,
   failureMode: RateLimitFailureMode = 'closed'
 ): RateLimitDecision {
+  if (!positiveCounter(maxRequests) || !Number.isSafeInteger(currentCount) || currentCount > maxCounter) {
+    return { allowed: false, remaining: 0 }
+  }
   if (currentCount <= 0) {
     return { allowed: failureMode === 'open', remaining: failureMode === 'open' ? maxRequests : 0 }
   }

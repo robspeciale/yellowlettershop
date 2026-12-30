@@ -46,6 +46,7 @@
     "app/api",
     "lib",
     "scripts",
+    "docs/temp",
     "archive"
   ]
 }

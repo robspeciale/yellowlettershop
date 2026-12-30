@@ -1,191 +1,161 @@
 "use client"
 
-import { useState } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { useId, useState } from "react"
+import { ChevronDown, ChevronUp, FileText, Heart, Mail, Mails } from "lucide-react"
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { Eye, Star, Download, Heart } from "lucide-react"
-import Image from "next/image"
-import type { Template } from "@/data/templates-data"
+import { templatesData, type Template } from "@/data/templates-data"
 
-interface TemplateGridProps {
-  templates: Template[]
-  selectedCategory: string
-  searchQuery: string
-  isLoading: boolean
+// The original thumbnails and rankings are demonstration data. Only publish
+// entries with a writing suggestion, independently of the print catalog.
+const suggestions: Record<string, [string, string]> = {
+  "re-001": [
+    "Introduce a new listing with one standout feature.",
+    "Lead with the neighborhood and a detail buyers can picture. End with a way to book a showing.",
+  ],
+  "re-002": [
+    "Invite a buyer to a private property tour.",
+    "Describe a distinctive room and how it connects to the rest of the home. Offer two times to visit.",
+  ],
+  "re-003": [
+    "Share a recent sale with neighbors.",
+    "Use a detail you have permission to share. Give neighbors a way to ask about other homes on the block.",
+  ],
+  "re-004": [
+    "Explain a change in your local housing market.",
+    "Compare the same area over two periods. Name the source of your figures and explain what changed.",
+  ],
+  "re-005": [
+    "Help buyers plan a visit.",
+    "Put the date, hours and street address together. Add parking directions and a number to call with questions.",
+  ],
+  "biz-001": [
+    "Invite neighbors to your opening day.",
+    "Include the date, business hours and a nearby landmark. If you offer a special, say when it ends.",
+  ],
+  "biz-002": [
+    "Thank a customer for a recent milestone.",
+    "Name the project or occasion. Explain what their support made possible and sign with a familiar name.",
+  ],
+  "biz-003": [
+    "Introduce a new service to existing customers.",
+    "Describe the problem it solves in one sentence. Add the start date and a direct way to request details.",
+  ],
+  "sea-001": [
+    "Send a seasonal thank-you.",
+    "Share a favorite moment from the year. Add any holiday hours customers may need and a personal closing.",
+  ],
+  "sea-002": [
+    "Remind customers to book spring service.",
+    "List what the visit includes. Add the booking window, service area and a single way to reserve a time.",
+  ],
+  "hc-001": [
+    "Remind someone of an upcoming appointment.",
+    "Keep the message brief. Provide a phone number to confirm or reschedule. Leave sensitive details off the envelope.",
+  ],
+  "hc-002": [
+    "Introduce a wellness event or community resource.",
+    "Explain who can attend and where it takes place. Add registration information and a contact for questions.",
+  ],
+  "auto-001": [
+    "Invite a customer to schedule vehicle maintenance.",
+    "Describe the service and how long it usually takes. Give a phone number or booking link for appointments.",
+  ],
+  "auto-002": [
+    "Announce a sales event at your dealership.",
+    "List event dates and hours, the location and any offer restrictions. Tell readers how to arrange a test drive.",
+  ],
 }
 
-export function TemplateGrid({ templates, selectedCategory, searchQuery, isLoading }: TemplateGridProps) {
-  const [favorites, setFavorites] = useState<string[]>([])
+export const galleryIdeas = templatesData.templates.flatMap(({ id, name, category, type, tags }) => {
+  const suggestion = suggestions[id]
+  if (!suggestion) return []
+  const [summary, detail] = suggestion
+  return [{ id, name, category, type, tags, summary, detail }]
+})
 
-  const toggleFavorite = (templateId: string) => {
-    setFavorites((prev) => (prev.includes(templateId) ? prev.filter((id) => id !== templateId) : [...prev, templateId]))
-  }
+type Idea = (typeof galleryIdeas)[number]
+const icons = { letter: FileText, postcard: Mails, envelope: Mail } satisfies Record<Template["type"], typeof Mail>
 
-  if (isLoading) {
-    return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {Array.from({ length: 6 }).map((_, index) => (
-          <Card key={index} className="animate-pulse">
-            <div className="aspect-[4/3] bg-gray-200 dark:bg-gray-700 rounded-t-lg"></div>
-            <CardHeader>
-              <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-3/4"></div>
-              <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-1/2"></div>
-            </CardHeader>
-          </Card>
-        ))}
-      </div>
-    )
-  }
+interface TemplateGridProps {
+  ideas: Idea[]
+  selection: string
+  filtered: boolean
+  onClear: () => void
+  marked: string[]
+  markedOnly: boolean
+  onToggleMarked: () => void
+  onMark: (id: string) => void
+}
 
-  if (templates.length === 0) {
-    return (
-      <div className="text-center py-12">
-        <div className="text-gray-400 mb-4">
-          <Eye className="h-16 w-16 mx-auto" />
-        </div>
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-50 mb-2">No templates found</h3>
-        <p className="text-gray-600 dark:text-gray-400">
-          {searchQuery
-            ? `No templates match "${searchQuery}". Try adjusting your search or filters.`
-            : "No templates available in this category."}
-        </p>
-      </div>
-    )
-  }
-
+export function TemplateGrid({ ideas, selection, filtered, onClear, marked, markedOnly, onToggleMarked, onMark }: TemplateGridProps) {
   return (
-    <div className="space-y-6">
-      {/* Results Header */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-gray-600 dark:text-gray-400">
-          Showing {templates.length} template{templates.length !== 1 ? "s" : ""}
-          {searchQuery && ` for "${searchQuery}"`}
+    <section aria-label="Design ideas" className="space-y-4">
+      <h2 className="sr-only">Design ideas</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p role="status" className="text-sm font-medium">
+          {ideas.length ? ideas.length + (ideas.length === 1 ? " idea" : " ideas") : "No ideas"}
+          {selection && " in " + selection}
+          {markedOnly && " marked"}
         </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {(marked.length > 0 || markedOnly) && (
+            <Button type="button" variant="outline" onClick={onToggleMarked}>
+              {markedOnly ? "Show all matches" : "Show marked only"}
+            </Button>
+          )}
+          {(filtered || markedOnly) && (
+            <Button type="button" variant="ghost" onClick={onClear}>
+              Clear filters
+            </Button>
+          )}
+        </div>
       </div>
-
-      {/* Template Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {templates.map((template) => (
-          <TemplateCard
-            key={template.id}
-            template={template}
-            isFavorite={favorites.includes(template.id)}
-            onToggleFavorite={() => toggleFavorite(template.id)}
-          />
-        ))}
-      </div>
-    </div>
+      <p className="text-sm text-muted-foreground">Marks appear only on this page and clear on reload.</p>
+      {!ideas.length ? (
+        <p className="rounded-lg border bg-card px-4 py-6 text-sm">
+          {filtered || markedOnly ? "Try a different search or clear the filters." : "There are no design ideas to show yet."}
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {ideas.map(idea => (
+            <IdeaCard key={idea.id} idea={idea} marked={marked.includes(idea.id)} onMark={() => onMark(idea.id)} />
+          ))}
+        </div>
+      )}
+    </section>
   )
 }
 
-interface TemplateCardProps {
-  template: Template
-  isFavorite: boolean
-  onToggleFavorite: () => void
-}
+function IdeaCard({ idea, marked, onMark }: { idea: Idea; marked: boolean; onMark: () => void }) {
+  const [expanded, setExpanded] = useState(false)
+  const detailId = useId()
+  const Icon = icons[idea.type]
+  const Chevron = expanded ? ChevronUp : ChevronDown
 
-function TemplateCard({ template, isFavorite, onToggleFavorite }: TemplateCardProps) {
   return (
-    <Card className="group hover:shadow-lg transition-all duration-300 hover:-translate-y-1">
-      <div className="relative aspect-[4/3] overflow-hidden rounded-t-lg bg-gray-100 dark:bg-gray-800">
-        <Image
-          src={template.previewImage || "/placeholder.svg"}
-          alt={`${template.name} template preview`}
-          fill
-          className="object-cover transition-transform duration-300 group-hover:scale-105"
-          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-        />
-        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300" />
-
-        {/* Overlay Actions */}
-        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-          <div className="flex gap-2">
-            <Dialog>
-              <DialogTrigger asChild>
-                <Button size="sm" className="bg-white/90 text-gray-900 hover:bg-white">
-                  <Eye className="h-4 w-4 mr-1" />
-                  Preview
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="max-w-4xl">
-                <DialogHeader>
-                  <DialogTitle>{template.name}</DialogTitle>
-                </DialogHeader>
-                <div className="aspect-[4/3] relative rounded-lg overflow-hidden">
-                  <Image
-                    src={template.previewImage || "/placeholder.svg"}
-                    alt={`${template.name} template preview`}
-                    fill
-                    className="object-cover"
-                    sizes="(max-width: 1200px) 100vw, 80vw"
-                  />
-                </div>
-              </DialogContent>
-            </Dialog>
-
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={onToggleFavorite}
-              className="bg-white/90 hover:bg-white"
-              aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
-            >
-              <Heart className={`h-4 w-4 ${isFavorite ? "fill-red-500 text-red-500" : ""}`} />
-            </Button>
-          </div>
-        </div>
-
-        {/* Template Type Badge */}
-        <Badge variant="secondary" className="absolute top-2 left-2 bg-white/90 text-gray-900 capitalize">
-          {template.type}
-        </Badge>
-
-        {/* Popularity Badge */}
-        {template.popularity > 80 && (
-          <Badge className="absolute top-2 right-2 bg-yellow-500 text-gray-900">
-            <Star className="h-3 w-3 mr-1 fill-current" />
-            Popular
-          </Badge>
-        )}
-      </div>
-
-      <CardHeader className="pb-2">
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <CardTitle className="text-lg font-semibold line-clamp-1">{template.name}</CardTitle>
-            <CardDescription className="line-clamp-2 mt-1">{template.description}</CardDescription>
-          </div>
-        </div>
-      </CardHeader>
-
-      <CardContent className="pt-0">
-        <div className="flex items-center justify-between">
-          <div className="flex flex-wrap gap-1">
-            {template.tags.slice(0, 2).map((tag) => (
-              <Badge key={tag} variant="outline" className="text-xs">
-                {tag}
-              </Badge>
-            ))}
-            {template.tags.length > 2 && (
-              <Badge variant="outline" className="text-xs">
-                +{template.tags.length - 2}
-              </Badge>
-            )}
-          </div>
-
-          <Button 
-            size="sm" 
-            className=""
-            style={{ backgroundColor: '#E0B431', color: '#000' }}
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#F6CF62'}
-            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#E0B431'}
-          >
-            <Download className="h-4 w-4 mr-1" />
-            Use Template
+    <Card className="flex min-w-0 flex-col">
+      <CardHeader className="space-y-2 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <span className="inline-flex items-center gap-2 text-sm font-medium capitalize">
+            <Icon aria-hidden="true" className="h-4 w-4" />{idea.type}
+          </span>
+          <Button type="button" variant="ghost" aria-pressed={marked} onClick={onMark}
+            aria-label={"Mark " + idea.name + " for this visit"} className="px-2">
+            <Heart aria-hidden="true" className={marked ? "fill-current" : undefined} />
+            {marked ? "Marked" : "Mark"}
           </Button>
         </div>
+        <h3 className="text-lg font-semibold leading-snug tracking-tight">{idea.name}</h3>
+        <CardDescription className="leading-relaxed">{idea.summary}</CardDescription>
+      </CardHeader>
+      <CardContent className="mt-auto p-4 pt-0">
+        <Button type="button" variant="outline" aria-expanded={expanded} aria-controls={detailId}
+          onClick={() => setExpanded(!expanded)} className="w-full justify-between">
+          {expanded ? "Hide details" : "Show details"}<span className="sr-only"> for {idea.name}</span>
+          <Chevron aria-hidden="true" />
+        </Button>
+        <p className="pt-3 text-sm leading-relaxed" id={detailId} hidden={!expanded}>{idea.detail}</p>
       </CardContent>
     </Card>
   )

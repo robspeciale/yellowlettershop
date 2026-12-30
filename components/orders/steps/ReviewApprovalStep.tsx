@@ -1,8 +1,12 @@
 "use client"
 
-import React, { useState, useEffect } from 'react'
-import { OrderStepProps, PricingBreakdown, OrderApproval } from '@/types/orders'
+import React from 'react'
+import type { OrderStepProps } from '@/types/orders'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { ArchivedProof } from '@/components/orders/order-proof'
+import { artworkMessage } from '@/lib/assets/artwork-limits'
+import { textWarning } from '@/components/designer/text-review'
+import { useCheckoutPreview } from '@/components/orders/checkout-preview'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -11,10 +15,8 @@ import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { 
   Eye, 
-  Download, 
   CheckCircle, 
   AlertCircle,
-  CreditCard,
   FileText,
   Users,
   MapPin,
@@ -22,162 +24,27 @@ import {
   Mail,
   Calendar,
   DollarSign,
-  Lock,
   Shield
 } from 'lucide-react'
-import { useOrderWorkflow } from '../OrderProvider'
-import { useToast } from '@/components/ui/use-toast'
+import { isMailFormatId, MAIL_FORMATS } from '@/components/designer/mail-spec'
 
 export function ReviewApprovalStep({ orderState }: OrderStepProps) {
-  const { updateOrderState, nextStep, previousStep } = useOrderWorkflow()
-  const { toast } = useToast()
-  const [pricing, setPricing] = useState<PricingBreakdown | null>(null)
-  const [isCalculatingPricing, setIsCalculatingPricing] = useState(false)
-  const [proofUrl, setProofUrl] = useState<string | null>(null)
-  const [isGeneratingProof, setIsGeneratingProof] = useState(false)
-
-  useEffect(() => {
-    calculatePricing()
-    generateProof()
-  }, [])
-
-  const calculatePricing = async () => {
-    setIsCalculatingPricing(true)
-    
-    try {
-      const response = await fetch('/api/orders/pricing', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          orderState
-        })
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to calculate pricing')
-      }
-
-      const pricingData = await response.json()
-      setPricing(pricingData)
-      
-      updateOrderState({
-        pricing: pricingData
-      })
-
-    } catch (error) {
-      console.error('Failed to calculate pricing:', error)
-      toast({
-        title: "Pricing calculation failed",
-        description: "Unable to calculate order total. Please try again.",
-        variant: "destructive"
-      })
-    } finally {
-      setIsCalculatingPricing(false)
-    }
-  }
-
-  const generateProof = async () => {
-    setIsGeneratingProof(true)
-    
-    try {
-      const response = await fetch('/api/orders/proof', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          orderState
-        })
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to generate proof')
-      }
-
-      const result = await response.json()
-      setProofUrl(result.proofUrl)
-
-    } catch (error) {
-      console.error('Failed to generate proof:', error)
-      toast({
-        title: "Proof generation failed",
-        description: "Unable to generate order proof. Please try again.",
-        variant: "destructive"
-      })
-    } finally {
-      setIsGeneratingProof(false)
-    }
-  }
-
-  const handleApprovalChange = (field: string, value: boolean) => {
-    const baseApproval: OrderApproval = orderState.approval ?? {
-      designLocked: false,
-      termsAccepted: false,
-      approvedBy: 'current_user',
-    }
-    updateOrderState({
-      approval: {
-        ...baseApproval,
-        [field]: value,
-        approvedAt: value ? new Date() : undefined,
-        approvedBy: 'current_user' // This would come from auth context
-      }
-    })
-  }
-
-  const downloadProof = async () => {
-    if (!proofUrl) return
-
-    try {
-      const response = await fetch(proofUrl)
-      const blob = await response.blob()
-      const url = window.URL.createObjectURL(blob)
-      
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `order-proof-${orderState.orderId || 'draft'}.pdf`
-      document.body.appendChild(a)
-      a.click()
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(a)
-      
-    } catch (error) {
-      toast({
-        title: "Download failed",
-        description: "Unable to download proof.",
-        variant: "destructive"
-      })
-    }
-  }
-
-  // Must stay in lockstep with validateCurrentStep's 'review' case, which is
-  // what actually gates the Continue button. They disagreed before: this screen
-  // demanded four boxes while the gate accepted two, so the red "complete all
-  // approval items" banner could show above an enabled Continue button.
-  const canProceed = () => {
-    if (!orderState.approval) return false
-
-    return orderState.approval.designLocked && orderState.approval.termsAccepted
-  }
-
-  // Mirrors the fallback chain in /api/orders/pricing so the breakdown can never
-  // render "× 0" against a non-zero charge.
-  const listData = orderState.dataAndMapping?.listData ?? orderState.listData
-  const billablePieces =
-    orderState.accuzipValidation?.deliverableRecords ??
-    orderState.addressValidation?.deliverableRecords ??
-    listData?.selectedRecords?.length ??
-    listData?.manualRecords?.length ??
-    0
+  const preview = useCheckoutPreview(orderState)
+  const { pricing, url: proofUrl, loading: isGeneratingProof } = preview
+  const design = orderState.designAndContent?.design ?? orderState.design
+  const sender = (orderState.designAndContent?.contactCard ?? orderState.contactCard)?.contactCardData
+  const mailing = orderState.campaignSettings?.mailingOptions ?? orderState.mailingOptions
+  const campaign = orderState.campaignSettings?.campaignOptions ?? orderState.campaignOptions
+  const format = design?.designJson?.formatId
+  const validation = orderState.accuzipValidation ?? orderState.addressValidation
+  const billablePieces = pricing?.recordCount ?? validation?.deliverableRecords ?? 0
 
   // pricePerPiece is the ALL-IN rate (total / pieces), so it must not label the
   // base-printing line — that read as "1.180 × 1 = $0.45".
   const printingUnitPrice = billablePieces > 0 ? (pricing?.basePrice ?? 0) / billablePieces : 0
 
   const getServiceLevelDescription = () => {
-    switch (orderState.mailingOptions?.serviceLevel) {
+    switch (mailing?.serviceLevel) {
       case 'full_service':
         return 'Full Service: Print + Postage + Mail'
       case 'ship_processed':
@@ -214,7 +81,9 @@ export function ReviewApprovalStep({ orderState }: OrderStepProps) {
               <div>
                 <div className="font-medium">Mailing List</div>
                 <div className="text-sm text-gray-600">
-                  {orderState.accuzipValidation?.deliverableRecords || 0} deliverable addresses
+                  {billablePieces} {validation?.validationMode === 'skipped_dev' ? 'test' : 'deliverable'}{' '}
+                  {billablePieces === 1 ? 'address' : 'addresses'}
+                  {validation?.validationMode === 'skipped_dev' && ', verification skipped'}
                 </div>
               </div>
             </div>
@@ -230,7 +99,7 @@ export function ReviewApprovalStep({ orderState }: OrderStepProps) {
               <div>
                 <div className="font-medium">Sender Information</div>
                 <div className="text-sm text-gray-600">
-                  {orderState.contactCard?.contactCardData.firstName} {orderState.contactCard?.contactCardData.lastName}
+                  {[sender?.firstName, sender?.lastName].filter(Boolean).join(' ') || sender?.company || 'Check your sender'}
                 </div>
               </div>
             </div>
@@ -244,15 +113,15 @@ export function ReviewApprovalStep({ orderState }: OrderStepProps) {
               <div>
                 <div className="font-medium">Design</div>
                 <div className="text-sm text-gray-600">
-                  {orderState.design?.isCustomDesign ? 'Custom Design' : 'Template Design'}
-                  {orderState.design?.variablesUsed && orderState.design.variablesUsed.length > 0 && (
-                    <span> • {orderState.design.variablesUsed.length} variables</span>
+                  {isMailFormatId(format) ? MAIL_FORMATS[format].label : 'Saved design'}
+                  {design?.variablesUsed && design.variablesUsed.length > 0 && (
+                    <span> • {design.variablesUsed.length} variables</span>
                   )}
                 </div>
               </div>
             </div>
             <Badge variant="outline">
-              {orderState.design?.isCustomDesign ? 'Custom' : 'Template'}
+              {design?.isCustomDesign ? 'Custom' : 'Template'}
             </Badge>
           </div>
 
@@ -268,23 +137,23 @@ export function ReviewApprovalStep({ orderState }: OrderStepProps) {
               </div>
             </div>
             <Badge variant="outline">
-              {orderState.mailingOptions?.serviceLevel?.replace('_', ' ').toUpperCase()}
+              {mailing?.serviceLevel?.replace('_', ' ').toUpperCase()}
             </Badge>
           </div>
 
           {/* Campaign Options */}
-          {(orderState.campaignOptions?.isSplitCampaign || orderState.campaignOptions?.isRepeating) && (
+          {(campaign?.isSplitCampaign || campaign?.isRepeating) && (
             <div className="flex items-start justify-between">
               <div className="flex items-center space-x-3">
                 <Calendar className="h-5 w-5 text-gray-400" />
                 <div>
                   <div className="font-medium">Campaign Settings</div>
                   <div className="text-sm text-gray-600">
-                    {orderState.campaignOptions.isSplitCampaign && 
-                      `${orderState.campaignOptions.splitConfig?.numberOfDrops} drops`}
-                    {orderState.campaignOptions.isSplitCampaign && orderState.campaignOptions.isRepeating && ' • '}
-                    {orderState.campaignOptions.isRepeating && 
-                      `${orderState.campaignOptions.repeatConfig?.repetitions} repetitions`}
+                    {campaign.isSplitCampaign &&
+                      `${campaign.splitConfig?.numberOfDrops} drops`}
+                    {campaign.isSplitCampaign && campaign.isRepeating && ' • '}
+                    {campaign.isRepeating &&
+                      `${campaign.repeatConfig?.repetitions} repetitions`}
                   </div>
                 </div>
               </div>
@@ -309,44 +178,43 @@ export function ReviewApprovalStep({ orderState }: OrderStepProps) {
           {isGeneratingProof ? (
             <div className="text-center py-8">
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-              <p className="text-gray-600">Generating proof...</p>
+              <p className="text-muted-foreground">Generating proof...</p>
             </div>
           ) : proofUrl ? (
             <div className="space-y-4">
-              <div className="border rounded-lg p-4 bg-gray-50">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="font-medium">Design Proof Ready</h4>
-                    <p className="text-sm text-gray-600">
-                      Review your design with live data before finalizing
-                    </p>
-                  </div>
-                  <div className="flex space-x-2">
-                    <Button variant="outline" size="sm" onClick={() => window.open(proofUrl, '_blank')}>
-                      <Eye className="h-4 w-4 mr-2" />
-                      View
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={downloadProof}>
-                      <Download className="h-4 w-4 mr-2" />
-                      Download
-                    </Button>
-                  </div>
+              <div className="min-w-0 space-y-3 rounded-lg border bg-muted p-4 text-foreground">
+                <div>
+                  <h4 className="font-medium">Design Proof Ready</h4>
+                  <p role="status" className="text-sm text-muted-foreground">
+                    {preview.checking ? 'Checking the saved draft…' : preview.enabled
+                      ? 'All pages displayed. Confirm the design and terms below.'
+                      : 'Open View and check every page of this sample for the first recipient before approving.'}
+                  </p>
                 </div>
+                <ArchivedProof key={proofUrl} url={proofUrl} review={preview.review}
+                  filename={`order-proof-${orderState.orderId || 'draft'}.pdf`} />
               </div>
               
               <Alert>
                 <CheckCircle className="h-4 w-4" />
                 <AlertDescription>
-                  Please review the proof carefully. Once you approve the design below, 
+                  Please review the proof carefully. Once you approve the design below,
                   it will be locked and cannot be changed.
                 </AlertDescription>
               </Alert>
             </div>
           ) : (
-            <Alert variant="destructive">
+            <Alert>
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
-                Unable to generate proof. Please contact support if this issue persists.
+                <p>{preview.error}</p>
+                {preview.error === artworkMessage
+                  ? <p>Go back to the design step, correct the artwork and save your changes.</p>
+                  : textWarning(preview.error)
+                  ? <p>Check your design, sender and mailing list. Save your changes and review the new proof.</p>
+                  : orderState.orderId
+                  ? <Button className="mt-3" variant="brand" onClick={() => void preview.retry()}>Retry preview</Button>
+                  : <p>Save the draft first to retry.</p>}
               </AlertDescription>
             </Alert>
           )}
@@ -415,7 +283,7 @@ export function ReviewApprovalStep({ orderState }: OrderStepProps) {
         </Card>
       )}
 
-      {isCalculatingPricing && (
+      {isGeneratingProof && (
         <Card>
           <CardContent className="text-center py-8">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
@@ -439,14 +307,15 @@ export function ReviewApprovalStep({ orderState }: OrderStepProps) {
           <div className="flex items-start space-x-3">
             <Checkbox
               id="design-locked"
+              disabled={!preview.enabled}
               checked={orderState.approval?.designLocked || false}
-              onCheckedChange={(checked) => handleApprovalChange('designLocked', !!checked)}
+              onCheckedChange={(checked) => preview.approve('designLocked', checked === true)}
             />
             <div className="flex-1">
               <Label htmlFor="design-locked" className="font-medium cursor-pointer">
                 I approve this design. Once I continue, it is locked for production and cannot be changed.
               </Label>
-              <p className="text-sm text-gray-600 mt-1">
+              <p className="text-sm text-muted-foreground mt-1">
                 Please review the proof above carefully before checking this box.
               </p>
             </div>
@@ -455,15 +324,16 @@ export function ReviewApprovalStep({ orderState }: OrderStepProps) {
           <div className="flex items-start space-x-3">
             <Checkbox
               id="terms-accepted"
+              disabled={!preview.enabled}
               checked={orderState.approval?.termsAccepted || false}
-              onCheckedChange={(checked) => handleApprovalChange('termsAccepted', !!checked)}
+              onCheckedChange={(checked) => preview.approve('termsAccepted', checked === true)}
             />
             <div className="flex-1">
               <Label htmlFor="terms-accepted" className="font-medium cursor-pointer">
                 I accept the Terms of Service and Privacy Policy, and I understand that all orders
                 are non-refundable.
               </Label>
-              <p className="text-sm text-gray-600 mt-1">
+              <p className="text-sm text-muted-foreground mt-1">
                 Your mailing list data is handled according to our Privacy Policy.
               </p>
             </div>
@@ -472,8 +342,8 @@ export function ReviewApprovalStep({ orderState }: OrderStepProps) {
       </Card>
 
       {/* Final Validation */}
-      {!canProceed() && (
-        <Alert variant="destructive">
+      {preview.enabled && !preview.approved && (
+        <Alert>
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>
             Please confirm both items above before proceeding to payment.
@@ -481,7 +351,7 @@ export function ReviewApprovalStep({ orderState }: OrderStepProps) {
         </Alert>
       )}
 
-      {canProceed() && (
+      {preview.approved && (
         <Alert>
           <CheckCircle className="h-4 w-4" />
           <AlertDescription>

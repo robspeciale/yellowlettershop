@@ -1,6 +1,4 @@
-// Pure mapping + helper logic for the background job queue, separated from the
-// Supabase store so it is unit testable without a database (mirrors the
-// rate-limit policy/index split). No I/O, no `server-only`, no Supabase here.
+import { z } from 'zod'
 
 export type JobType =
   | 'import_spreadsheet'
@@ -17,8 +15,7 @@ export type JobStatus =
   | 'failed'
   | 'cancelled'
 
-// Job payloads are heterogeneous per type and persisted as jsonb, so they are
-// modeled as opaque records/values and narrowed by the individual processors.
+// Historical storage types. Never use the full row for an owner report.
 export type JobData = Record<string, unknown>
 export type JobResult = unknown
 
@@ -118,8 +115,37 @@ function isJobStatus(value: string): value is JobStatus {
   return (JOB_STATUSES as readonly string[]).includes(value)
 }
 
-function isJobType(value: string): value is JobType {
+export function isJobType(value: string): value is JobType {
   return (JOB_TYPES as readonly string[]).includes(value)
+}
+
+export const jobId = z.string().max(64).regex(/^job_[0-9]+(?:_[a-z0-9]+)?$/)
+export const jobColumns = 'id,user_id,type,status,progress,created_at,started_at,completed_at'
+const instant = z.string().datetime({ offset: true })
+export const jobRecord = z.object({
+  id: jobId,
+  user_id: z.string().uuid(),
+  type: z.string().refine(isJobType),
+  status: z.string().refine(isJobStatus),
+  progress: z.number().int().min(0).max(100),
+  created_at: instant,
+  started_at: instant.nullable(),
+  completed_at: instant.nullable(),
+})
+export type JobRecord = z.infer<typeof jobRecord>
+
+export function untouched(row: JobRecord) {
+  return row.status === 'pending' && row.progress === 0 && row.started_at === null && row.completed_at === null
+}
+
+// The old workers could mark a job complete by counting input rows. Do not
+// pass through that claim or any data supplied by a worker or customer.
+export function jobSummary(row: JobRecord, confirmedEmpty = false) {
+  const canCancel = confirmedEmpty && untouched(row)
+  const closed = row.completed_at && !row.started_at && row.progress === 0 &&
+    (row.status === 'failed' || row.status === 'cancelled')
+  const status = canCancel ? 'held' : closed ? row.status : 'review'
+  return { id: row.id, type: row.type, status, createdAt: row.created_at, canCancel, verified: false as const }
 }
 
 function toIsoOrNull(date: Date | undefined): string | null {
@@ -152,17 +178,20 @@ export function toInsertRow(job: Job): JobRow {
 
 /** Reconstruct a domain Job from a persisted row (authoritative read). */
 export function fromJobRow(row: JobRow): Job {
+  if (!isJobType(row.type) || !isJobStatus(row.status)) throw Error('Invalid job record')
+  const createdAt = fromIso(row.created_at)
+  if (!createdAt) throw Error('Invalid job record')
   return {
     id: row.id,
     userId: row.user_id,
-    type: isJobType(row.type) ? row.type : 'import_spreadsheet',
-    status: isJobStatus(row.status) ? row.status : 'pending',
+    type: row.type,
+    status: row.status,
     progress: clampProgress(row.progress),
     data: row.data ?? {},
     result: row.result ?? undefined,
     error: row.error ?? undefined,
     metadata: row.metadata ?? {},
-    createdAt: fromIso(row.created_at) ?? new Date(),
+    createdAt,
     startedAt: fromIso(row.started_at),
     completedAt: fromIso(row.completed_at),
   }

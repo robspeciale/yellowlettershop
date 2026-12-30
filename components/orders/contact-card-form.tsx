@@ -1,10 +1,10 @@
 "use client"
 
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
+import { useDraftSession } from './private-draft-session'
 import {
   Dialog,
   DialogContent,
@@ -21,85 +21,85 @@ interface ContactCardFormProps {
   onSuccess: () => void
 }
 
+const emptyForm = {
+  name: '', company: '', first_name: '', last_name: '', street_address: '', suite_unit_apt: '',
+  city: '', state: '', zip_code: '', email: '', phone: '',
+}
+
 export function ContactCardForm({ open, onOpenChange, onSuccess }: ContactCardFormProps) {
   const { toast } = useToast()
+  const session = useDraftSession()
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [formData, setFormData] = useState({
-    name: '',
-    company: '',
-    first_name: '',
-    last_name: '',
-    street_address: '',
-    suite_unit_apt: '',
-    city: '',
-    state: '',
-    zip_code: '',
-    email: '',
-    phone: '',
-    is_default: false
-  })
+  const [formData, setFormData] = useState(emptyForm)
+  const [error, setError] = useState('')
+  const [uncertain, setUncertain] = useState(false)
+  const attempt = useRef<string | undefined>(undefined)
+  const active = useRef<AbortController | undefined>(undefined)
+  useEffect(() => () => active.current?.abort(), [])
 
-  const resetForm = () => {
-    setFormData({
-      name: '',
-      company: '',
-      first_name: '',
-      last_name: '',
-      street_address: '',
-      suite_unit_apt: '',
-      city: '',
-      state: '',
-      zip_code: '',
-      email: '',
-      phone: '',
-      is_default: false
-    })
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault()
+    if (active.current || session.signal.aborted) return
+    const controller = new AbortController()
+    active.current = controller
+    const { signal } = controller
+    const closed = () => signal.aborted || session.signal.aborted
     setIsSubmitting(true)
-
+    setError('')
     try {
-      const response = await fetch('/api/contact-cards', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(formData)
-      })
+      const id = attempt.current ??= crypto.randomUUID()
+      const details = Object.fromEntries(Object.entries(formData).map(([key, value]) => [key, value.trim()]))
+      const sender = { ...details, id, is_default: false }
+      const matches = (row: Record<string, unknown>) => row?.user_id === session.owner &&
+        row.is_soft_deleted === false && Object.entries(sender).every(([key, value]) => row[key] === value)
 
-      if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.error || 'Failed to create contact card')
+      const response = await session.request('/api/contact-cards', {
+        method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sender),
+      }).catch(() => null)
+      if (closed()) return
+      if (response?.status === 400 || response?.status === 409) {
+        setUncertain(false)
+        setError(response.status === 409
+          ? 'Check your saved cards before using this display name again.'
+          : 'Check the required fields, ZIP code and phone number.')
+        return
       }
-
-      toast({
-        title: "Success",
-        description: "Contact card created successfully."
-      })
-
-      resetForm()
-      onOpenChange(false)
-      onSuccess()
-    } catch (error) {
-      console.error('Error creating contact card:', error)
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to create contact card",
-        variant: "destructive"
-      })
+      const receipt = response?.ok ? await response.json().catch(() => null) : null
+      if (closed()) return
+      if (!matches(receipt)) {
+        // A lost reply can follow a successful insert. Look for this exact attempt before offering a retry.
+        const check = await session.request('/api/contact-cards', { signal })
+        const cards = check.ok ? await check.json() : null
+        if (!Array.isArray(cards) || !cards.some(matches)) throw Error('Unconfirmed save')
+      }
+    } catch {
+      if (!closed()) {
+        setUncertain(true)
+        setError('We could not confirm the save. Retry with these same details or close and check your saved cards.')
+      }
+      return
     } finally {
-      setIsSubmitting(false)
+      active.current = undefined
+      if (!closed()) setIsSubmitting(false)
     }
+    if (closed()) return
+    attempt.current = undefined
+    setUncertain(false)
+    setFormData(emptyForm)
+    toast({ title: 'Contact card saved', description: 'Select the sender you want to use for this order.' })
+    onOpenChange(false)
+    onSuccess()
   }
 
-  const handleInputChange = (field: string, value: string | boolean) => {
+  function handleInputChange(field: keyof typeof emptyForm, value: string) {
+    if (active.current || uncertain) return
+    attempt.current = undefined
+    setError('')
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={next => { if (!active.current) onOpenChange(next) }}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Create Contact Card</DialogTitle>
@@ -107,9 +107,9 @@ export function ContactCardForm({ open, onOpenChange, onSuccess }: ContactCardFo
             Add a new contact card for sender information on your mail pieces.
           </DialogDescription>
         </DialogHeader>
-        
+
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <fieldset disabled={isSubmitting || uncertain} className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="name">Display Name *</Label>
               <Input
@@ -120,7 +120,7 @@ export function ContactCardForm({ open, onOpenChange, onSuccess }: ContactCardFo
                 required
               />
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="company">Company</Label>
               <Input
@@ -130,7 +130,7 @@ export function ContactCardForm({ open, onOpenChange, onSuccess }: ContactCardFo
                 placeholder="Your Company Name"
               />
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="first_name">First Name *</Label>
               <Input
@@ -140,7 +140,7 @@ export function ContactCardForm({ open, onOpenChange, onSuccess }: ContactCardFo
                 required
               />
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="last_name">Last Name *</Label>
               <Input
@@ -150,7 +150,7 @@ export function ContactCardForm({ open, onOpenChange, onSuccess }: ContactCardFo
                 required
               />
             </div>
-            
+
             <div className="space-y-2 md:col-span-2">
               <Label htmlFor="street_address">Street Address *</Label>
               <Input
@@ -160,7 +160,7 @@ export function ContactCardForm({ open, onOpenChange, onSuccess }: ContactCardFo
                 required
               />
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="suite_unit_apt">Suite/Unit/Apt</Label>
               <Input
@@ -169,7 +169,7 @@ export function ContactCardForm({ open, onOpenChange, onSuccess }: ContactCardFo
                 onChange={(e) => handleInputChange('suite_unit_apt', e.target.value)}
               />
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="city">City *</Label>
               <Input
@@ -179,28 +179,32 @@ export function ContactCardForm({ open, onOpenChange, onSuccess }: ContactCardFo
                 required
               />
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="state">State *</Label>
               <Input
                 id="state"
+                pattern="[A-Z]{2}"
+                title="Enter the two-letter state abbreviation."
                 value={formData.state}
                 onChange={(e) => handleInputChange('state', e.target.value.toUpperCase())}
                 maxLength={2}
                 required
               />
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="zip_code">ZIP Code *</Label>
               <Input
                 id="zip_code"
+                pattern="[0-9]{5}(-[0-9]{4})?"
+                title="Enter a five-digit ZIP code or ZIP+4."
                 value={formData.zip_code}
                 onChange={(e) => handleInputChange('zip_code', e.target.value)}
                 required
               />
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="email">Email *</Label>
               <Input
@@ -211,38 +215,29 @@ export function ContactCardForm({ open, onOpenChange, onSuccess }: ContactCardFo
                 required
               />
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="phone">Phone *</Label>
               <Input
                 id="phone"
+                type="tel"
+                minLength={10}
                 value={formData.phone}
                 onChange={(e) => handleInputChange('phone', e.target.value)}
                 required
               />
             </div>
-            
-            <div className="flex items-center space-x-2 md:col-span-2">
-              <Switch
-                id="is_default"
-                checked={formData.is_default}
-                onCheckedChange={(checked) => handleInputChange('is_default', checked)}
-              />
-              <Label htmlFor="is_default">Set as default contact card</Label>
-            </div>
-          </div>
-          
-          <DialogFooter className="flex justify-end space-x-2">
-            <Button 
-              type="button" 
-              variant="outline" 
-              onClick={() => onOpenChange(false)}
-              disabled={isSubmitting}
-            >
-              Cancel
+          </fieldset>
+          <p className="text-sm text-muted-foreground">
+            Select this sender after saving. You can change your default in Contact Cards.
+          </p>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
+              {uncertain ? 'Close' : 'Cancel'}
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Creating...' : 'Create Contact Card'}
+              {isSubmitting ? 'Saving…' : uncertain ? 'Retry save' : 'Create Contact Card'}
             </Button>
           </DialogFooter>
         </form>

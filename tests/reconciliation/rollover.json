@@ -1,0 +1,31 @@
+{
+  "statement": "SIM-2027-01",
+  "previous": "SIM-2026-12",
+  "account": "SIM-A",
+  "currency": "USD",
+  "totalCents": 300,
+  "lines": [
+    { "receipt": "SIM-003", "cents": 100 },
+    { "receipt": "SIM-004", "cents": 100 },
+    { "receipt": "SIM-005", "cents": 100 }
+  ],
+  "claims": {
+    "yls": [
+      { "id": "Y3", "receipt": "SIM-004", "cents": 100 }
+    ],
+    "tessaras": [
+      { "id": "T2", "receipt": "SIM-003", "cents": 100 },
+      { "id": "T3", "receipt": "SIM-005", "cents": 100 }
+    ]
+  },
+  "expected": {
+    "ylsCents": 100,
+    "tessarasCents": 100,
+    "duplicateCents": 100,
+    "blocked": ["T2"],
+    "uniqueReceipts": 5,
+    "cumulativeCents": 500,
+    "cumulativeYlsCents": 300,
+    "cumulativeTessarasCents": 200
+  }
+}

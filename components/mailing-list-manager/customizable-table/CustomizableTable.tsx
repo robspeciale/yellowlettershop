@@ -3,7 +3,7 @@
 import type React from 'react';
 import { Button } from '@/components/ui/button';
 import { Settings } from 'lucide-react';
-import { DataOperationsDropdown } from '../data-operations-dropdown';
+import { DataOperationsNotice } from '../data-operations-dropdown';
 import { useCustomizableTable } from '@/hooks/filters/useCustomizableTable';
 import type { ColumnStates } from '@/hooks/filters/useCustomizableTable';
 import { ResizeObserverErrorHandler } from './ResizeObserverErrorHandler';
@@ -45,11 +45,8 @@ export function CustomizableTable<TRecord = unknown>({
   renderRow,
   renderHeader,
   viewMode,
-  selectedRecords = new Set(),
-  onDataOperation,
   className = '',
-  storageKeyPrefix = 'mlm',
-  ariaLabel = 'Data table',
+  ariaLabel = viewMode === 'records' ? 'Mailing records' : 'Mailing lists',
 }: CustomizableTableProps<TRecord>): React.JSX.Element {
   const [nameFormat, setNameFormat] = useLocalStorage(
     'nameFormat',
@@ -79,14 +76,9 @@ export function CustomizableTable<TRecord = unknown>({
       <ResizeObserverErrorHandler />
 
       {/* Table actions */}
-      <div className='flex items-center justify-between'>
+      <div className='flex flex-wrap items-center justify-between gap-2'>
         <div className='flex items-center gap-2'>
-          {data.length > 0 && (
-            <DataOperationsDropdown
-              columns={columns as any}
-              records={data as any}
-            />
-          )}
+          {data.length > 0 && <DataOperationsNotice />}
         </div>
 
         <div className='flex items-center gap-2'>
@@ -106,6 +98,7 @@ export function CustomizableTable<TRecord = unknown>({
       <div className='w-full'>
         <div className='overflow-x-auto relative'>
           <table
+            aria-label={ariaLabel}
             className='w-full border-collapse table-fixed'
             style={{ minWidth: '100%' }}
           >

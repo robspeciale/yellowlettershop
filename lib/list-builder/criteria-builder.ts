@@ -1,4 +1,4 @@
-import { ListBuilderCriteria, DemographicFilters, GeographicFilters, PropertyFilters } from '@/types/supabase'
+import type { ListBuilderCriteria, DemographicFilters, GeographicFilters, PropertyFilters } from '@/types/supabase'
 
 /**
  * Builds JSONB criteria object from form inputs
@@ -51,12 +51,11 @@ export function buildCriteria(
 export function validateCriteria(criteria: ListBuilderCriteria): {
   isValid: boolean
   errors: string[]
-  estimatedCount?: number
 } {
   const errors: string[] = []
 
   // Geographic validation - at least one location filter required
-  const hasGeographic = 
+  const hasGeographic =
     criteria.geographic.states?.length ||
     criteria.geographic.counties?.length ||
     criteria.geographic.cities?.length ||
@@ -68,8 +67,8 @@ export function validateCriteria(criteria: ListBuilderCriteria): {
   }
 
   // Demographic validation - at least one filter recommended
-  const hasDemographic = Object.values(criteria.demographic).some(value => 
-    value !== null && value !== undefined && 
+  const hasDemographic = Object.values(criteria.demographic).some(value =>
+    value !== null && value !== undefined &&
     (Array.isArray(value) ? value.length > 0 : true)
   )
 
@@ -95,56 +94,14 @@ export function validateCriteria(criteria: ListBuilderCriteria): {
   return {
     isValid: errors.length === 0,
     errors,
-    estimatedCount: estimateListSize(criteria)
   }
-}
-
-/**
- * Estimates list size based on criteria (placeholder logic)
- */
-function estimateListSize(criteria: ListBuilderCriteria): number {
-  // This would integrate with MelissaData API for actual estimates
-  // For now, return a rough estimate based on geographic scope
-  let baseCount = 10000
-
-  // Adjust based on geographic filters
-  if (criteria.geographic.states?.length) {
-    baseCount *= criteria.geographic.states.length * 0.8
-  }
-  if (criteria.geographic.counties?.length) {
-    baseCount = Math.min(baseCount, criteria.geographic.counties.length * 5000)
-  }
-  if (criteria.geographic.cities?.length) {
-    baseCount = Math.min(baseCount, criteria.geographic.cities.length * 2000)
-  }
-  if (criteria.geographic.zip_codes?.length) {
-    baseCount = Math.min(baseCount, criteria.geographic.zip_codes.length * 500)
-  }
-
-  // Apply demographic filters (reduce count)
-  const demographicFilters = Object.values(criteria.demographic).filter(v => 
-    v !== null && v !== undefined && (Array.isArray(v) ? v.length > 0 : true)
-  ).length
-
-  const reductionFactor = Math.pow(0.7, demographicFilters)
-  baseCount *= reductionFactor
-
-  // Apply property filters (further reduce)
-  const propertyFilters = Object.values(criteria.property).filter(v => 
-    v !== null && v !== undefined && (Array.isArray(v) ? v.length > 0 : true)
-  ).length
-
-  const propertyReduction = Math.pow(0.8, propertyFilters)
-  baseCount *= propertyReduction
-
-  return Math.max(100, Math.round(baseCount))
 }
 
 /**
  * Converts criteria to MelissaData API format
  */
-export function criteriaTomMelissaDataFormat(criteria: ListBuilderCriteria): Record<string, any> {
-  const melissaParams: Record<string, any> = {}
+export function criteriaTomMelissaDataFormat(criteria: ListBuilderCriteria): Record<string, unknown> {
+  const melissaParams: Record<string, unknown> = {}
 
   // Geographic filters
   if (criteria.geographic.states?.length) {

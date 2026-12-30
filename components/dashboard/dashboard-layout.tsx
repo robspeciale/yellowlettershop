@@ -14,8 +14,6 @@ import {
   Users,
   ImageIcon,
   Activity,
-  Bell,
-  Key,
   Tag,
   Menu,
   X,
@@ -28,6 +26,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { useAdmin } from "@/hooks/use-admin"
 import { createClient } from "@/utils/supabase/client"
+import { endPrivateReview } from "@/lib/reconciliation/access-signal"
 
 interface DashboardLayoutProps {
   children: React.ReactNode
@@ -39,12 +38,23 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const isDesktop = useMediaQuery("(min-width: 1024px)")
   const { isAdmin } = useAdmin()
   const router = useRouter()
+  const [signOut, setSignOut] = useState<"idle" | "pending" | "failed">("idle")
 
   const handleSignOut = async () => {
-    const supabase = createClient()
-    await supabase.auth.signOut()
-    router.push("/login")
-    router.refresh()
+    if (signOut === "pending") return
+    setSignOut("pending")
+    try {
+      endPrivateReview()
+      const { error } = await createClient().auth.signOut()
+      if (error) {
+        setSignOut("failed")
+        return
+      }
+      router.replace("/login")
+      router.refresh()
+    } catch {
+      setSignOut("failed")
+    }
   }
 
   useEffect(() => {
@@ -73,8 +83,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     { name: "Team Management", href: "/dashboard/team-management", icon: Users },
     { name: "Media Library", href: "/dashboard/media", icon: ImageIcon },
     { name: "Tag Manager", href: "/dashboard/tags", icon: Tag },
-    // Activity Logs is an admin-only feature for now.
-    ...(isAdmin ? [{ name: "Activity Logs", href: "/dashboard/activity", icon: Activity }] : []),
+    ...(isAdmin ? [{ name: "Activity logs unavailable", href: "/dashboard/activity", icon: Activity }] : []),
   ]
 
   return (
@@ -95,7 +104,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       >
         <div className="flex h-full flex-col">
           <div className="flex h-16 items-center justify-end px-4 border-b lg:hidden">
-            <Button variant="ghost" size="icon" onClick={() => setIsSidebarOpen(false)}>
+            <Button variant="ghost" size="icon" aria-label="Close navigation" onClick={() => setIsSidebarOpen(false)}>
               <X className="h-5 w-5" />
             </Button>
           </div>
@@ -160,36 +169,52 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             )}
           </ScrollArea>
           <div className="border-t p-4">
-            <Button variant="outline" className="w-full justify-start" onClick={handleSignOut}>
+            {signOut === "failed" && (
+              <p role="alert" className="mb-2 text-sm text-destructive">
+                We couldn’t confirm sign-out. Try again before leaving this browser.
+              </p>
+            )}
+            <Button variant="outline" className="w-full justify-start" onClick={handleSignOut} disabled={signOut === "pending"}>
               <LogOut className="mr-2 h-4 w-4" />
-              Sign Out
+              {signOut === "pending" ? "Signing out…" : "Sign Out"}
             </Button>
           </div>
         </div>
       </div>
 
       {/* Main Content */}
-      <div className="flex flex-1 flex-col lg:ml-64">
+      <div className="flex min-w-0 flex-1 flex-col lg:ml-64">
         {/* Mobile-only Header */}
         <header className="flex h-16 items-center justify-between border-b bg-card px-4 shadow-sm lg:hidden">
           <div className="flex items-center">
             <Button
               variant="ghost"
               size="icon"
+              aria-label="Toggle navigation"
+              aria-expanded={isSidebarOpen}
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
               className="mr-2"
             >
               <Menu className="h-5 w-5" />
             </Button>
             <h1 className="text-xl font-semibold">
-              {navigationItems.find((item) => pathname === item.href || pathname?.startsWith(`${item.href}/`))?.name ||
+              {navigationItems.find((item) => pathname === item.href || (item.href !== "/dashboard" && pathname?.startsWith(`${item.href}/`)))?.name ||
                 "Dashboard"}
             </h1>
           </div>
         </header>
 
         {/* Main Content Area */}
-        <main className="flex-1 bg-muted/30 p-4 lg:p-6">{children}</main>
+        <main className="flex-1 bg-muted/30 p-4 lg:p-6">
+          {signOut === "idle" ? children : signOut === "pending" ? (
+            <p role="status">Signing out…</p>
+          ) : (
+            <div className="space-y-3">
+              <p>Sign-out is unconfirmed. Your dashboard is hidden.</p>
+              <Button variant="outline" onClick={handleSignOut}>Retry sign-out</Button>
+            </div>
+          )}
+        </main>
       </div>
     </div>
   )

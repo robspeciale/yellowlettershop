@@ -1,6 +1,10 @@
 "use client"
 
-import React, { useState, useEffect } from 'react'
+import React, { useMemo, useState, useEffect, useRef } from 'react'
+import { wizardReceipt, pendingReceipt, validationInput, resultForDraft } from '@/lib/orders/wizard-validation'
+import { currentValidation, type ValidationSummary } from '@/lib/orders/validation-summary'
+import { useDraftSession } from '../private-draft-session'
+import { CheckInterrupted, reviewCheck, startCheck } from '../check-validation'
 import { OrderStepProps } from '@/types/orders'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -10,18 +14,27 @@ import { CheckCircle, AlertTriangle, MapPin, FileText, AlertCircle } from 'lucid
 import { UndeliverablePanel } from './UndeliverablePanel'
 
 export function AddressValidationStep({ orderState, onUpdateState }: OrderStepProps) {
+  const session = useDraftSession()
+  const { dataAndMapping, listData, columnMapping } = orderState
+  const selection = useMemo(() => validationInput({ dataAndMapping, listData, columnMapping }),
+    [dataAndMapping, listData, columnMapping])
   const [isValidating, setIsValidating] = useState(false)
-  const [jobId, setJobId] = useState<string | null>(null)
-  const [pollInterval, setPollInterval] = useState<ReturnType<typeof setInterval> | null>(null)
+  const [reused, setReused] = useState(false)
+  const request = useRef<AbortController | null>(null)
+  const retry = pendingReceipt(orderState)
   const [validationError, setValidationError] = useState<string | null>(null)
 
   useEffect(() => {
+    setIsValidating(false)
+    setValidationError(null)
+    setReused(false)
     return () => {
-      if (pollInterval) clearInterval(pollInterval)
+      request.current?.abort()
+      request.current = null
     }
-  }, [pollInterval])
+  }, [selection, session])
 
-  const validationResults = orderState.addressValidation || orderState.accuzipValidation
+  const validationResults = wizardReceipt(orderState)
 
   const getDataSource = () => {
     const listData = orderState.dataAndMapping?.listData || orderState.listData
@@ -30,171 +43,44 @@ export function AddressValidationStep({ orderState, onUpdateState }: OrderStepPr
     } else if (listData?.selectedListId) {
       return { type: 'list', name: 'Selected Mailing List' }
     } else if (listData?.manualRecords?.length) {
-      return { type: 'manual', name: `${listData.manualRecords.length} manual records` }
+      const count = listData.manualRecords.length
+      return { type: 'manual', name: count === 1 ? '1 manual record' : `${count} manual records` }
     }
     return { type: 'unknown', name: 'Unknown data source' }
   }
 
-  const buildListDataPayload = () => {
-    const listData = orderState.dataAndMapping?.listData || orderState.listData
-    if (!listData) return null
-
-    // Persisted records are authoritative: once an upload (or a chosen list) has
-    // a mailing_list_id, validate against the DB rows rather than the 10-row
-    // previewData. This is set by ColumnMappingStep after upload persistence.
-    if (listData.selectedListId) {
-      return { source: 'saved_list' as const, mailingListId: listData.selectedListId }
-    } else if (listData.uploadedFile) {
-      // Fallback when persistence didn't run (e.g. non-CSV or a persist error):
-      // validate the client-parsed preview rows directly (list_builder branch).
-      const cm = (orderState.dataAndMapping?.columnMapping ?? orderState.columnMapping) as
-        { previewData?: Record<string, unknown>[] } | undefined
-      const parsed = cm?.previewData ?? []
-      if (parsed.length) {
-        return { source: 'list_builder' as const, records: parsed.map((r) => ({ ...r })) }
-      }
-      return { source: 'upload' as const }
-    } else if (listData.manualRecords?.length) {
-      return {
-        source: 'list_builder' as const,
-        records: listData.manualRecords.map(r => ({ ...r }))
-      }
-    }
-    return null
+  function hold(error: unknown, completed?: ValidationSummary) {
+    setValidationError(error instanceof CheckInterrupted ? error.message : new CheckInterrupted(0).message)
+    onUpdateState({ validationReview: completed && currentValidation(completed) ? resultForDraft(completed) : undefined })
   }
 
-  const handleStartValidation = async () => {
-    const listData = orderState.dataAndMapping?.listData || orderState.listData
-    if (!listData) {
-      setValidationError('No list data found. Please complete Step 1 first.')
-      return
-    }
-
-    const listDataPayload = buildListDataPayload()
-    if (!listDataPayload) {
-      setValidationError('Cannot determine data source. Please complete Step 1 first.')
-      return
-    }
-
+  async function validate(saved?: ValidationSummary) {
+    if (request.current || session.signal.aborted) return
+    if (!selection) return hold(new CheckInterrupted(400))
+    const controller = new AbortController()
+    request.current = controller
+    const valid = () => request.current === controller && !controller.signal.aborted && !session.signal.aborted
     setIsValidating(true)
     setValidationError(null)
-    setJobId(null)
-    onUpdateState({ addressValidation: undefined, accuzipValidation: undefined })
-
+    setReused(false)
+    let completed = saved
     try {
-      // The upload route expects a flat map of AccuZip fields -> source column.
-      // The wizard stores `mappedFields` keyed by YLS field; translate it.
-      const mappedFields =
-        orderState.dataAndMapping?.columnMapping?.mappedFields ??
-        orderState.columnMapping?.mappedFields ??
-        {}
-      const pick = (v: string | null | undefined) => (v ? v : undefined)
-      const columnMapping = {
-        firstName: pick(mappedFields.first_name),
-        lastName: pick(mappedFields.last_name),
-        address: mappedFields.address_line_1 ?? '',
-        address2: pick(mappedFields.address_line_2),
-        city: mappedFields.city ?? '',
-        state: mappedFields.state ?? '',
-        zipCode: mappedFields.zip_code ?? '',
-        email: pick(mappedFields.email),
-        phone: pick(mappedFields.phone),
+      if (!completed) {
+        onUpdateState({ validationReview: undefined })
+        completed = await startCheck(session, selection, controller.signal)
+        if (!valid()) return
+        onUpdateState({ validationReview: resultForDraft(completed) })
       }
-      const uploadBody = { columnMapping, listData: listDataPayload }
-
-      const uploadRes = await fetch('/api/accuzip/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(uploadBody)
-      })
-
-      if (!uploadRes.ok) {
-        const err = await uploadRes.json().catch(() => ({ error: 'Upload failed' }))
-        const e = err as { error?: string; message?: string }
-        throw new Error(e.error ?? e.message ?? 'Upload failed')
-      }
-
-      const { jobId: newJobId } = await uploadRes.json() as { jobId: string }
-      setJobId(newJobId)
-
-      const startTime = Date.now()
-
-      const interval = setInterval(async () => {
-        if (Date.now() - startTime > 5 * 60 * 1000) {
-          setPollInterval(null)
-          clearInterval(interval)
-          setIsValidating(false)
-          setValidationError('Validation is taking longer than expected. Please try again.')
-          return
-        }
-
-        try {
-          const statusRes = await fetch(`/api/accuzip/status/${newJobId}`)
-          if (!statusRes.ok) {
-            throw new Error(`Status check failed: ${statusRes.status}`)
-          }
-          const status = await statusRes.json() as {
-            status: string
-            totalRecords?: number
-          }
-
-          if (status.status === 'completed' || status.status === 'failed') {
-            setPollInterval(null)
-            clearInterval(interval)
-
-            if (status.status === 'failed') {
-              setIsValidating(false)
-              setValidationError('Validation failed. Please try again.')
-              return
-            }
-
-            const resultsRes = await fetch(`/api/accuzip/results/${newJobId}`)
-            if (!resultsRes.ok) throw new Error('Failed to fetch results')
-
-            const results = await resultsRes.json() as {
-              deliverableRecords: number
-              undeliverableRecords: number
-              totalRecords: number
-              validatedAt: string
-              cassCertified: boolean
-              records: unknown[]
-              orderId: string
-              summary?: unknown
-            }
-
-            onUpdateState({
-              accuzipValidation: {
-                deliverableRecords: results.deliverableRecords,
-                undeliverableRecords: results.undeliverableRecords,
-                totalRecords: results.totalRecords,
-                validatedAt: new Date(results.validatedAt),
-                validationReport: [],
-                orderId: results.orderId ?? newJobId
-              },
-              addressValidation: {
-                deliverableRecords: results.deliverableRecords,
-                undeliverableRecords: results.undeliverableRecords,
-                totalRecords: results.totalRecords,
-                validatedAt: new Date(results.validatedAt),
-                validationReport: [],
-                orderId: results.orderId ?? newJobId
-              }
-            })
-            setIsValidating(false)
-          }
-        } catch {
-          setPollInterval(null)
-          clearInterval(interval)
-          setIsValidating(false)
-          setValidationError('Error checking validation status. Please try again.')
-        }
-      }, 3000)
-
-      setPollInterval(interval)
-
-    } catch (err) {
-      setIsValidating(false)
-      setValidationError(err instanceof Error ? err.message : 'Validation failed')
+      await reviewCheck(session, selection, completed, controller.signal)
+      if (!valid()) return
+      const validation = resultForDraft(completed)
+      setReused(completed.reused)
+      onUpdateState({ addressValidation: validation, accuzipValidation: validation })
+    } catch (failure) {
+      if (valid()) hold(failure, completed)
+    } finally {
+      if (valid()) setIsValidating(false)
+      if (request.current === controller) request.current = null
     }
   }
 
@@ -203,14 +89,15 @@ export function AddressValidationStep({ orderState, onUpdateState }: OrderStepPr
   const deliverableCount = validationResults?.deliverableRecords ?? 0
   const undeliverableCount = validationResults?.undeliverableRecords ?? 0
   const deliveryRate = totalRecords > 0 ? Math.round((deliverableCount / totalRecords) * 100 * 10) / 10 : 0
-  const isComplete = Boolean(validationResults)
+  const live = validationResults?.validationMode === 'live'
+  const isComplete = live || validationResults?.validationMode === 'skipped_dev'
 
   return (
     <div className="w-full space-y-6">
       <div className="text-center">
         <h2 className="text-3xl font-bold text-gray-900 mb-2">Address Validation</h2>
         <p className="text-gray-600">
-          Validate and standardize addresses using CASS-certified AccuZip service
+          Check the addresses for your mailing.
         </p>
       </div>
 
@@ -238,17 +125,16 @@ export function AddressValidationStep({ orderState, onUpdateState }: OrderStepPr
             <span>AccuZip Address Validation</span>
           </CardTitle>
           <CardDescription>
-            CASS-certified address validation and standardization
+            Review the recipient count before continuing.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {!isComplete && !isValidating && (
+          {!isComplete && !isValidating && !validationError && !retry && (
             <div className="space-y-4">
               <Alert>
                 <AlertCircle className="h-4 w-4" />
                 <AlertDescription>
-                  Address validation is required before proceeding. This ensures maximum deliverability
-                  and reduces returned mail.
+                  We reuse matching checks from the past 24 hours when available.
                 </AlertDescription>
               </Alert>
               <div className="text-center py-8">
@@ -257,7 +143,7 @@ export function AddressValidationStep({ orderState, onUpdateState }: OrderStepPr
                 <p className="text-gray-600 mb-6">
                   Click below to start the address validation process
                 </p>
-                <Button onClick={handleStartValidation} size="lg">
+                <Button onClick={() => void validate()} size="lg">
                   Start Address Validation
                 </Button>
               </div>
@@ -268,12 +154,14 @@ export function AddressValidationStep({ orderState, onUpdateState }: OrderStepPr
             <div className="space-y-4">
               <div className="text-center py-4">
                 <MapPin className="w-12 h-12 mx-auto text-blue-500 mb-3 animate-pulse" />
-                <h3 className="text-lg font-medium text-gray-900 mb-1">Validating Addresses</h3>
+                <h3 role="status" className="text-lg font-medium text-gray-900 mb-1">
+                  {retry ? 'Reviewing the saved result' : 'Validating Addresses'}
+                </h3>
                 <p className="text-gray-600">This may take a moment...</p>
               </div>
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-sm">
-                  <span>Validating addresses...</span>
+                  <span>{retry ? 'No new check will start.' : 'Checking the current list…'}</span>
                   <span className="text-muted-foreground">Processing</span>
                 </div>
                 <div className="h-2 bg-muted rounded-full overflow-hidden">
@@ -283,21 +171,16 @@ export function AddressValidationStep({ orderState, onUpdateState }: OrderStepPr
             </div>
           )}
 
-          {validationError && (
+          {!isValidating && (validationError || retry) && (
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription>
-                {validationError}
-                <Button
-                  variant="link"
-                  className="p-0 h-auto ml-2"
-                  onClick={() => {
-                    setValidationError(null)
-                    handleStartValidation()
-                  }}
-                >
-                  Try again
-                </Button>
+                {validationError ?? 'Confirm this saved result before continuing.'}
+                {retry && (
+                  <Button variant="link" className="p-0 h-auto ml-2" onClick={() => void validate(retry)}>
+                    Review saved result
+                  </Button>
+                )}
               </AlertDescription>
             </Alert>
           )}
@@ -307,14 +190,14 @@ export function AddressValidationStep({ orderState, onUpdateState }: OrderStepPr
               <Alert>
                 <CheckCircle className="h-4 w-4" />
                 <AlertDescription>
-                  Address validation completed successfully. Your mailing list is ready for processing.
+                  {!live && 'Local test only. We skipped address validation. These recipients are unverified.'}
+                  {live && reused && 'We reused a recent AccuZIP check. No new request was needed. '}
+                  {live && !reused && 'AccuZIP finished checking your addresses. '}
+                  {live && !deliverableCount && 'No deliverable addresses found. Review your list.'}
                   <Button
                     variant="link"
                     className="p-0 h-auto ml-2"
-                    onClick={() => {
-                      setValidationError(null)
-                      handleStartValidation()
-                    }}
+                    onClick={() => void validate()}
                   >
                     Re-validate
                   </Button>
@@ -335,7 +218,7 @@ export function AddressValidationStep({ orderState, onUpdateState }: OrderStepPr
                     <div className="text-2xl font-bold text-green-600">
                       {deliverableCount.toLocaleString()}
                     </div>
-                    <div className="text-sm text-gray-600">Deliverable</div>
+                    <div className="text-sm text-gray-600">{live ? 'Deliverable' : 'Test recipients'}</div>
                   </CardContent>
                 </Card>
                 <Card>
@@ -343,27 +226,26 @@ export function AddressValidationStep({ orderState, onUpdateState }: OrderStepPr
                     <div className="text-2xl font-bold text-red-600">
                       {undeliverableCount.toLocaleString()}
                     </div>
-                    <div className="text-sm text-gray-600">Undeliverable</div>
+                    <div className="text-sm text-gray-600">{live ? 'Undeliverable' : 'Excluded'}</div>
                   </CardContent>
                 </Card>
               </div>
 
-              <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+              {live && deliverableCount > 0 && <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                 <div className="flex items-center space-x-2">
                   <CheckCircle className="w-5 h-5 text-green-600" />
                   <span className="font-medium text-green-800">
-                    {deliveryRate}% Delivery Rate
+                    {deliveryRate}% marked deliverable by AccuZip
                   </span>
                 </div>
-                <p className="text-sm text-green-700 mt-1">
-                  Addresses have been standardized and verified via CASS-certified AccuZip.
-                </p>
-              </div>
+              </div>}
 
-              {undeliverableCount > 0 && (
+              {undeliverableCount > 0 && validationResults && selection && (
                 <UndeliverablePanel
-                  jobId={jobId}
-                  undeliverableCount={undeliverableCount}
+                  key={validationResults.jobId}
+                  receipt={validationResults}
+                  selection={selection}
+                  onFailure={failure => hold(failure, validationResults)}
                 />
               )}
             </div>

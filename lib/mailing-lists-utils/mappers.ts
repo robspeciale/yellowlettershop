@@ -28,22 +28,24 @@ function mapTags(raw: TagInput[] | undefined): UITag[] {
 
 function mapCampaigns(raw: RawCampaignData[] | undefined): UICampaign[] {
   if (!raw || !Array.isArray(raw)) return [];
+  const seen = new Set<string>();
   return raw
     .map((c: RawCampaignData) => ({
       id: String(c.id ?? ''),
-      orderId: String(
-        c.active_order_id ?? c.order_id ?? c.vendor_order_id ?? c.id ?? ''
-      ),
-      mailedDate: String(
-        c.sent_at ?? c.completed_at ?? c.scheduled_at ?? c.created_at ?? ''
-      ),
+      orderId: String(c.active_order_id ?? c.order_id ?? ''),
+      // Campaign timestamps cannot establish when the printer mailed a piece.
+      mailedDate: '',
       name: c.name,
       status: c.status,
       createdAt: c.created_at,
       scheduledAt: c.scheduled_at,
       sentAt: c.sent_at,
     }))
-    .filter((c) => !!c.id);
+    .filter(c => {
+      if (!c.id || seen.has(c.id)) return false;
+      seen.add(c.id);
+      return true;
+    });
 }
 
 export function mapSupabaseListToUI(
@@ -55,7 +57,7 @@ export function mapSupabaseListToUI(
     recordCount: list.record_count ?? 0,
     createdAt: list.created_at ?? '',
     createdBy: list.created_by ?? undefined,
-    modifiedDate: list.modified_at as string | undefined,
+    modifiedDate: list.updated_at ?? (list.modified_at as string | undefined),
     modifiedBy: list.modified_by as string | undefined,
     tags: mapTags(list.tags),
     campaigns: mapCampaigns(list.campaigns),
