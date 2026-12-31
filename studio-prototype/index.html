@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Postcard test · YLS Design Studio</title>
+  <link rel="icon" href="/yls-logo.png">
+  <link rel="stylesheet" href="/demo.css">
+  <script type="module" src="/demo.ts"></script>
+</head>
+<body>
+<header>
+  <div class="bar row">
+    <img alt="Yellow Letter Shop" src="/yls-logo.png" width="135" height="45">
+    <strong>Design Studio</strong>
+    <span class="local"><i></i> Local only</span>
+  </div>
+</header>
+<main>
+  <div class="intro row">
+    <div>
+      <p class="kicker">Postcard test</p>
+      <h1>Summer AC checkup</h1>
+      <p class="small">Service call-back master &nbsp; / &nbsp; 4 × 6 in &nbsp; / &nbsp; Landscape</p>
+    </div>
+    <button id="copy" class="primary" disabled>Create 3 copies</button>
+  </div>
+  <div class="notice" id="notice" role="alert" hidden></div>
+  <div class="work">
+    <section class="sheet" aria-label="Postcard preview">
+      <div class="toolbar row">
+        <select aria-label="Choose master or copy" id="choose" disabled><option>Master</option></select>
+        <div class="views row" role="group" aria-label="Postcard face">
+          <button id="front" aria-pressed="true">Front</button>
+          <button id="back" aria-pressed="false">Back</button>
+        </div>
+      </div>
+      <div class="board">
+        <svg id="card" viewBox="0 0 600 400" role="img" aria-label="Postcard loading"></svg>
+      </div>
+      <div class="legend row">
+        <label><input type="checkbox" id="guides" checked> ¼ in safe area</label>
+        <span id="sideNote">Screen preview only</span>
+      </div>
+    </section>
+    <section class="sheet controls" aria-label="Copy controls">
+      <div class="row panelTitle"><h2 id="title">Master</h2><span id="badge">Read only</span></div>
+      <p class="small" id="help">Opening the local postcard…</p>
+      <form id="editor" autocomplete="off">
+        <fieldset id="fields" disabled>
+          <label>Business name<input id="business" spellcheck="false"></label>
+          <label>Headline<input id="headline"></label>
+          <label>Service message<input id="service"></label>
+          <label>Phone number<input id="phone" type="tel"></label>
+          <label>Color palette<select id="palette"></select></label>
+        </fieldset>
+        <div id="status" role="status" class="small"></div>
+        <div class="row actions" id="actions" hidden>
+          <button type="button" id="undo">Undo</button>
+          <button type="button" id="redo">Redo</button>
+          <button type="button" id="cancel" hidden>Discard edit</button>
+          <button type="submit" id="save" class="primary">Save edit</button>
+        </div>
+      </form>
+    </section>
+  </div>
+  <footer class="row">
+    <span>Use fictional details only. Changes stay in this browser.</span>
+    <span>Internal preview · Printing and ordering off</span>
+  </footer>
+</main>
+<noscript>This local editing test requires JavaScript.</noscript>
+</body>
+</html>
