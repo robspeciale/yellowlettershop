@@ -82,7 +82,7 @@ mail orders.
 
 ## Getting started
 
-Node.js 18+, npm 8+. `npm install`, copy `.env.local` (see root `CLAUDE.md`),
+Node.js 24+, npm 8+. `npm install`, copy `.env.local` (see root `CLAUDE.md`),
 `npm run dev` (port 3010). Scripts: `build`, `lint`, `test` (Mocha),
 `typecheck:ui`, `typecheck:full`. Local Supabase runs via Docker
 (`supabase start`).

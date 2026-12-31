@@ -6,7 +6,7 @@
 
 # Ensure a modern Node.js runtime compatible with Next.js 15
 [build.environment]
-  NODE_VERSION = "20"
+  NODE_VERSION = "24"
 
 # Use Netlify's Next.js Runtime for SSR, Middleware, and API routes
 [[plugins]]

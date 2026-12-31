@@ -48,7 +48,7 @@ Think of these as the "ingredients" you need before you can start "cooking" with
 
 **Essential Software:**
 
-- **Node.js v18 or higher** \- This is our JavaScript runtime engine  
+- **Node.js v24 or higher** \- This is our JavaScript runtime engine  
     
   \# Check your version (should be 18.x or higher)  
     
