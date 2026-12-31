@@ -2,6 +2,13 @@
 
 Global instructions apply. This file adds repository facts and repository-specific rules.
 
+## Core Rules
+
+- Run the tests (`npm test`) before you say that a task is done.
+- Keep changes small.
+- Never commit secrets or `.env` files.
+- Do not edit files outside the task without asking.
+
 ## Scope and Evidence
 
 - This repository contains one application.
@@ -151,7 +158,7 @@ Do not use archived files as current implementation evidence.
 - Base approved new work on `main` unless the user names another base.
 - Do not infer a `develop` workflow from the current checked-out branch.
 - Get separate approval for every branch, commit, push, pull request, merge, or release action.
-- For approved parallel work, use `scripts/wt.ps1`.
+- For parallel work, use T3 Code worktrees (from `t3.json`) by default. Use `scripts/wt.ps1` only for approved work outside T3 Code.
 - Pass `main` explicitly when creating a worktree from the default branch.
 - Application production is documented as Vercel.
 - No repository GitHub workflow deploys the application.
