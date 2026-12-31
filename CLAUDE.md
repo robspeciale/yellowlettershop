@@ -1,3 +1,4 @@
+@AGENTS.md
 # Yellow Letter Shop Repository Instructions
 
 Global instructions apply. This file adds repository facts and repository-specific rules.
