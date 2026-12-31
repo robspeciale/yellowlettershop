@@ -28,7 +28,7 @@ Yellow Letter Shop is a comprehensive direct mail automation platform designed t
 
 ### Prerequisites
 
-- Node.js 18.0 or later
+- Node.js 24.0 or later
 - pnpm (recommended) or npm
 
 ### Installation
