@@ -117,7 +117,7 @@ export function OrderPaymentActions({ payments, onCapture, onRefund }: OrderPaym
                       <AlertDialogHeader>
                         <AlertDialogTitle>Capture ${displayAmount.toFixed(2)}?</AlertDialogTitle>
                         <AlertDialogDescription>
-                          This will finalize the charge on the customer's card. This action cannot be undone.
+                          This will finalize the charge on the customer&apos;s card. This action cannot be undone.
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>

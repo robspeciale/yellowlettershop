@@ -125,7 +125,7 @@ export function LoginForm({
 
       <div className="text-center">
         <p className="text-sm">
-          Don't have an account?{" "}
+          Don&apos;t have an account?{" "}
           <Button type="button" variant="link" className="p-0 h-auto text-sm font-semibold" onClick={onSwitchToSignup}>
             Create Account
           </Button>

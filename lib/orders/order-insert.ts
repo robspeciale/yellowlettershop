@@ -1,9 +1,9 @@
-// Map the order wizard's loose orderState blob onto the normalized `orders`
-// columns (DB1 model). Pure + tested. The full orderState is retained in
-// `metadata` jsonb so proof generation / design rendering can still read it,
-// while the queryable columns (status, totals, payment, mail class) are real.
+import type { CheckoutQuote } from './checkout-quote'
+import { CheckoutError } from './checkout-errors'
+import { stateObject } from './checkout-input'
 
 export interface OrderInsert {
+  checkout_version: 1
   created_by: string
   status: string
   record_count: number
@@ -18,44 +18,58 @@ export interface OrderInsert {
   metadata: Record<string, unknown>
 }
 
-type Loose = Record<string, any>
-
-export function extractRecordCount(orderState: Loose): number {
-  const v = orderState?.addressValidation ?? orderState?.accuzipValidation
-  if (typeof v?.deliverableRecords === 'number') return v.deliverableRecords
-  const ld = orderState?.dataAndMapping?.listData ?? orderState?.listData
-  if (typeof ld?.totalRecords === 'number') return ld.totalRecords
-  if (Array.isArray(ld?.manualRecords)) return ld.manualRecords.length
-  return 0
-}
-
-export function extractTotal(orderState: Loose): number {
-  const p = orderState?.pricing
-  return typeof p?.totalPrice === 'number' ? p.totalPrice : 0
-}
-
-/** Build the normalized orders insert from the wizard state + verified payment. */
+/** No count or price is taken from the submitted wizard state. */
 export function buildOrderInsert(
-  orderState: Loose,
+  orderState: Record<string, unknown>,
   userId: string,
-  payment: { paymentIntentId: string | null; amountAuthorized: number | null },
-  now: string
+  payment: { paymentIntentId: string; amountAuthorized: number },
+  now: string,
+  quote: CheckoutQuote,
 ): OrderInsert {
-  const mailing = orderState?.mailingOptions ?? orderState?.campaignSettings?.mailingOptions ?? {}
-  const recordCount = extractRecordCount(orderState)
-  const total = extractTotal(orderState)
+  const { snapshot, pricing, totalRecords } = quote
+  const { mailingOptions: mailing, recordCount } = snapshot
+  const total = snapshot.amountCents / 100
+  if (snapshot.userId !== userId || payment.amountAuthorized !== total || !payment.paymentIntentId) {
+    throw new CheckoutError(402, 'The verified checkout does not match the payment.')
+  }
+  // Store one recipient snapshot, not three large copies in both wizard shapes.
+  // Proof generation and dispatch explicitly read metadata.checkout for version 1.
+  const listData = {
+    useMailingData: true,
+    dataSource: snapshot.sourceKind === 'saved_list' ? 'mlm_select' : 'manual_entry',
+    ...(snapshot.sourceListId ? { selectedListId: snapshot.sourceListId } : {}),
+    totalRecords: recordCount,
+  }
+  const validation = {
+    orderId: snapshot.validationJobId,
+    totalRecords,
+    deliverableRecords: recordCount,
+    undeliverableRecords: totalRecords - recordCount,
+  }
+  const verifiedState = {
+    ...orderState,
+    listData,
+    dataAndMapping: { ...stateObject(orderState.dataAndMapping), listData },
+    mailingOptions: mailing,
+    campaignSettings: { ...stateObject(orderState.campaignSettings), mailingOptions: mailing },
+    addressValidation: validation,
+    accuzipValidation: validation,
+    pricing,
+    payment: { paymentIntentId: payment.paymentIntentId, amount: total, status: 'authorized' },
+  }
   return {
+    checkout_version: 1,
     created_by: userId,
     status: 'submitted',
     record_count: recordCount,
     total_cost: total,
-    cost_per_piece: recordCount > 0 ? Number((total / recordCount).toFixed(4)) : null,
-    mail_class: typeof mailing.serviceLevel === 'string' ? mailing.serviceLevel : null,
-    postage_type: typeof mailing.postageType === 'string' ? mailing.postageType : null,
+    cost_per_piece: Number((total / recordCount).toFixed(4)),
+    mail_class: mailing.serviceLevel,
+    postage_type: mailing.postageType ?? null,
     stripe_payment_intent_id: payment.paymentIntentId,
     amount_authorized: payment.amountAuthorized,
-    payment_status: payment.paymentIntentId ? 'authorized' : 'pending',
+    payment_status: 'authorized',
     submitted_at: now,
-    metadata: { order_state: orderState },
+    metadata: { order_state: verifiedState, checkout: snapshot },
   }
 }

@@ -3,31 +3,27 @@ import { z } from 'zod'
 import { withAuth } from '@/lib/auth/middleware'
 import { createClient } from '@/utils/supabase/service'
 import { batchValidateRecords } from '@/lib/api/accuzip/validation'
-import { buildValidationResults, type AccuzipRecord } from '@/lib/orders/accuzip-processor'
-import { dbRecordToAccuzip } from '@/lib/orders/upload-list-mapper'
+import { buildValidationResults } from '@/lib/orders/accuzip-processor'
+import { CheckoutError } from '@/lib/orders/checkout-errors'
+import {
+  CheckoutColumnMappingSchema, MAX_CHECKOUT_RECORDS, type CheckoutSourceRecord,
+} from '@/lib/orders/checkout-records'
+import { loadCheckoutSource } from '@/lib/orders/checkout-source'
 
-const accuzipConfigured = (): boolean => Boolean(process.env.ACCUZIP_API_KEY)
+// Match the validation client's module-time configuration. A skip is never live.
+const accuzipConfigured = Boolean(process.env.ACCUZIP_API_KEY)
 const devSkipAllowed = (): boolean =>
   process.env.NODE_ENV !== 'production' || process.env.ACCUZIP_SKIP_VALIDATION === 'true'
 
 const UploadRequestSchema = z.object({
-  columnMapping: z.object({
-    firstName: z.string().optional(),
-    lastName: z.string().optional(),
-    address: z.string(),
-    city: z.string(),
-    state: z.string(),
-    zipCode: z.string(),
-    address2: z.string().optional(),
-    email: z.string().optional(),
-    phone: z.string().optional()
-  }),
+  columnMapping: CheckoutColumnMappingSchema,
   listData: z.object({
     source: z.enum(['upload', 'list_builder', 'saved_list']),
     uploadedFileId: z.string().optional(),
-    mailingListId: z.string().optional(),
+    mailingListId: z.string().uuid().optional(),
     listBuilderId: z.string().optional(),
-    records: z.array(z.record(z.unknown())).optional()
+    records: z.array(z.record(z.unknown())).max(MAX_CHECKOUT_RECORDS).optional(),
+    selectedRecords: z.array(z.string()).optional(),
   })
 })
 
@@ -38,93 +34,23 @@ export const POST = withAuth(async (req: NextRequest, { userId }) => {
     
     const supabase = createClient()
     
-    // Get records based on data source
-    let records: Record<string, unknown>[] = []
-    
-    if (validatedData.listData.source === 'upload' && validatedData.listData.uploadedFileId) {
-      // Fetch records from uploaded file
-      const { data: fileRecords, error } = await supabase
-        .from('mailing_list_records')
-        .select('*')
-        .eq('upload_id', validatedData.listData.uploadedFileId)
-        .eq('user_id', userId)
-      
-      if (error) throw new Error('Failed to fetch uploaded records')
-      records = fileRecords || []
-      
-    } else if (validatedData.listData.source === 'saved_list' && validatedData.listData.mailingListId) {
-      // Records are scoped via the parent list (mailing_list_records has no
-      // user_id column). Verify the caller owns the list (created_by) or shares
-      // its team before reading any rows, then fetch by mailing_list_id.
-      const { data: list, error: listErr } = await supabase
-        .from('mailing_lists')
-        .select('id, created_by, team_id')
-        .eq('id', validatedData.listData.mailingListId)
-        .maybeSingle()
-
-      if (listErr) throw new Error('Failed to load mailing list')
-      if (!list) {
-        return NextResponse.json({ error: 'Mailing list not found' }, { status: 404 })
-      }
-
-      let owns = list.created_by === userId
-      if (!owns && list.team_id) {
-        const { data: profile } = await supabase
-          .from('user_profiles')
-          .select('team_id')
-          .eq('user_id', userId)
-          .maybeSingle()
-        owns = Boolean(profile?.team_id && profile.team_id === list.team_id)
-      }
-      if (!owns) {
-        return NextResponse.json({ error: 'Access denied to this mailing list' }, { status: 403 })
-      }
-
-      const { data: listRecords, error } = await supabase
-        .from('mailing_list_records')
-        .select('*')
-        .eq('mailing_list_id', validatedData.listData.mailingListId)
-
-      if (error) throw new Error('Failed to fetch list records')
-      records = listRecords || []
-
-    } else if (validatedData.listData.records) {
-      // Use provided records directly (from list builder)
-      records = validatedData.listData.records
+    const listData = validatedData.listData
+    if (!listData.mailingListId && (listData.source === 'upload' || listData.uploadedFileId)) {
+      throw new CheckoutError(400, 'Save the complete uploaded list before address validation.')
     }
-    
-    if (records.length === 0) {
-      return NextResponse.json(
-        { error: 'No records found for validation' },
-        { status: 400 }
-      )
+    if (listData.source === 'saved_list' && !listData.mailingListId) {
+      throw new CheckoutError(400, 'Mailing list ID is required.')
     }
-    
-    // Transform records to AccuZip format. Persisted (saved_list) rows use
-    // canonical DB columns, so map them directly; inline rows (upload /
-    // list_builder) still resolve via the wizard's source-column mapping.
-    const field = (record: Record<string, unknown>, key: string | undefined): string => {
-      const v = key ? record[key] : undefined
-      return v === null || v === undefined ? '' : String(v)
+    const source = await loadCheckoutSource(supabase, userId, {
+      selectedListId: listData.mailingListId,
+      manualRecords: listData.records,
+      selectedRecords: listData.selectedRecords,
+    }, validatedData.columnMapping)
+    const accuzipRecords = source.records
+    const validationMode = accuzipConfigured ? 'live' : 'skipped_dev'
+    if (!accuzipConfigured && !devSkipAllowed()) {
+      throw new CheckoutError(503, 'Address validation is unavailable. Contact support.')
     }
-    const accuzipRecords: AccuzipRecord[] = records.map((record, index) => {
-      if (validatedData.listData.source === 'saved_list') {
-        return dbRecordToAccuzip(record, index.toString())
-      }
-      const mapping = validatedData.columnMapping
-      return {
-        id: field(record, 'id') || index.toString(),
-        address_line_1: field(record, mapping.address),
-        address_line_2: field(record, mapping.address2),
-        city: field(record, mapping.city),
-        state: field(record, mapping.state),
-        zip: field(record, mapping.zipCode),
-        first_name: field(record, mapping.firstName),
-        last_name: field(record, mapping.lastName),
-        email: field(record, mapping.email),
-        phone: field(record, mapping.phone)
-      }
-    })
     
     // Create validation job record
     const { data: validationJob, error: jobError } = await supabase
@@ -132,75 +58,77 @@ export const POST = withAuth(async (req: NextRequest, { userId }) => {
       .insert({
         user_id: userId,
         status: 'pending',
-        total_records: records.length,
+        total_records: accuzipRecords.length,
         records_data: accuzipRecords,
         column_mapping: validatedData.columnMapping,
+        checkout_version: 1,
+        source_kind: source.kind,
+        source_list_id: source.listId,
+        source_digest: source.digest,
+        validation_mode: validationMode,
         created_at: new Date().toISOString()
       })
       .select()
       .single()
     
-    if (jobError) {
-      console.error('Error creating validation job:', jobError)
-      throw new Error('Failed to create validation job')
-    }
-    
-    if (!accuzipConfigured() && !devSkipAllowed()) {
-      await supabase
-        .from('accuzip_validation_jobs')
-        .update({ status: 'error', error_message: 'Address validation unavailable: ACCUZIP_API_KEY is not configured' })
-        .eq('id', validationJob.id)
-      return NextResponse.json(
-        { error: 'Address validation is unavailable — ACCUZIP_API_KEY is not configured. Contact support.' },
-        { status: 503 }
-      )
+    if (jobError || !validationJob || typeof validationJob.id !== 'string') {
+      throw new CheckoutError(500, 'Failed to create validation job.')
     }
 
-    processAccuZipValidation(validationJob.id, accuzipRecords, supabase)
+    void processAccuZipValidation(validationJob.id, accuzipRecords, supabase).catch(() => {
+      console.error('AccuZip validation status could not be saved.')
+    })
 
     return NextResponse.json({
       jobId: validationJob.id,
-      totalRecords: records.length,
+      totalRecords: accuzipRecords.length,
       status: 'pending',
-      validationMode: accuzipConfigured() ? 'live' : 'skipped_dev'
+      validationMode
     })
     
   } catch (error) {
-    console.error('AccuZip upload error:', error)
-    
+    if (error instanceof CheckoutError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: 'Invalid request data', details: error.errors },
+        { error: 'Invalid request data', details: error.issues.map(issue => ({ code: issue.code })) },
         { status: 400 }
       )
     }
     
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Upload failed' },
-      { status: 500 }
-    )
+    if (error instanceof SyntaxError) return NextResponse.json({ error: 'Invalid request data' }, { status: 400 })
+    console.error('AccuZip upload failed.')
+    return NextResponse.json({ error: 'Upload failed' }, { status: 500 })
   }
 })
 
 // Validate the job's records against the real AccuZip client. Without an API
-// key this only runs in dev (skip semantics live in batchValidateRecords and
-// are logged); production without a key is rejected before we get here.
+// key this runs only when skipping is allowed, and the job remains skipped_dev.
 async function processAccuZipValidation(
   jobId: string,
-  records: AccuzipRecord[],
+  records: CheckoutSourceRecord[],
   supabase: ReturnType<typeof createClient>
 ) {
   try {
-    await supabase
+    const { error: processingError } = await supabase
       .from('accuzip_validation_jobs')
       .update({ status: 'processing' })
       .eq('id', jobId)
+    if (processingError) throw new Error('Failed to start validation job.')
 
     const recordsForValidation = records.map(
       (record): { id: string; [key: string]: unknown } => ({ ...record })
     )
     const verdicts = await batchValidateRecords(recordsForValidation, 'address')
-    const byId = new Map(verdicts.map((v) => [v.recordId, v]))
+    const expectedIds = new Set(records.map(record => record.id))
+    const byId = new Map<string, typeof verdicts[number]>()
+    for (const verdict of verdicts) {
+      if (!expectedIds.has(verdict.recordId) || byId.has(verdict.recordId)) {
+        throw new Error('Validation returned invalid record IDs.')
+      }
+      byId.set(verdict.recordId, verdict)
+    }
 
     const { validatedRecords, deliverableCount, undeliverableCount } = buildValidationResults(
       records,
@@ -212,7 +140,7 @@ async function processAccuZipValidation(
       }
     )
 
-    await supabase
+    const { error: completedError } = await supabase
       .from('accuzip_validation_jobs')
       .update({
         status: 'completed',
@@ -222,14 +150,16 @@ async function processAccuZipValidation(
         completed_at: new Date().toISOString()
       })
       .eq('id', jobId)
-  } catch (error) {
-    console.error('AccuZip validation processing error:', error)
-    await supabase
+    if (completedError) throw new Error('Failed to complete validation job.')
+  } catch {
+    console.error('AccuZip validation processing failed.')
+    const { error: statusError } = await supabase
       .from('accuzip_validation_jobs')
       .update({
         status: 'error',
-        error_message: error instanceof Error ? error.message : 'Validation failed'
+        error_message: 'Address validation failed. Please validate the source again.'
       })
       .eq('id', jobId)
+    if (statusError) throw new Error('Failed to save validation error status.')
   }
 }

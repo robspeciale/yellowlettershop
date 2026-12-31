@@ -4,6 +4,7 @@ import { renderOrderStatePdf } from '@/lib/orders/render-proof'
 import { PROOF_BUCKET, signProofUrl } from '@/lib/orders/proof-storage'
 import { trySendEmail } from '@/lib/email'
 import { proofReadyEmail } from '@/lib/email/templates'
+import { checkoutProofState } from '@/lib/orders/checkout-snapshot'
 
 export interface ProofGenerationResult {
   ok: boolean
@@ -36,7 +37,7 @@ export async function generateProofForOrder(
 
   const { data: order, error } = await supabase
     .from('orders')
-    .select('id, created_by, status, metadata')
+    .select('id, created_by, status, metadata, checkout_version, record_count, total_cost')
     .eq('id', orderId)
     .eq('created_by', userId)
     .single()
@@ -47,7 +48,7 @@ export async function generateProofForOrder(
   }
 
   try {
-    const orderState = (order.metadata as { order_state?: Record<string, unknown> })?.order_state ?? {}
+    const orderState = checkoutProofState(order)
     const { bytes } = await renderOrderStatePdf(orderState)
 
     const path = `${userId}/proofs/order-${orderId}.pdf`

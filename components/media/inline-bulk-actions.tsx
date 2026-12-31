@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react'
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import {
   Dialog,
   DialogContent,
@@ -11,7 +10,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -21,46 +19,15 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandSeparator,
-} from "@/components/ui/command"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import {
   Trash2,
   Tag,
   Download,
   X,
   CheckSquare,
   Square,
-  Plus,
-  Check,
 } from "lucide-react"
 import { ColoredTagPills } from "@/components/tags/colored-tag-pills"
-
-interface TagData {
-  id: string
-  name: string
-  description?: string
-  category: string
-  color: string
-  visibility: 'public' | 'private' | 'system'
-  sort_order: number
-  user_id: string
-  team_id?: string
-  is_system: boolean
-  metadata?: Record<string, any>
-  created_at: string
-  updated_at: string
-  count: number
-}
+import { BulkTagSelector, type BulkActionTag } from './inline-bulk-tag-selector'
 
 interface InlineBulkActionsProps {
   selectedCount: number
@@ -77,7 +44,6 @@ interface InlineBulkActionsProps {
 
 export function InlineBulkActions({
   selectedCount,
-  totalCount,
   onSelectAll,
   onDeselectAll,
   onBulkDelete,
@@ -91,7 +57,7 @@ export function InlineBulkActions({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [tagAction, setTagAction] = useState<'add' | 'remove'>('add')
   const [selectedTags, setSelectedTags] = useState<string[]>([])
-  const [availableTags, setAvailableTags] = useState<TagData[]>([])
+  const [availableTags, setAvailableTags] = useState<BulkActionTag[]>([])
   const [tagPopoverOpen, setTagPopoverOpen] = useState(false)
   const [newTagName, setNewTagName] = useState('')
   const [isLoadingTags, setIsLoadingTags] = useState(false)
@@ -269,91 +235,17 @@ export function InlineBulkActions({
               )}
               
               {/* Tag Selector */}
-              <Popover open={tagPopoverOpen} onOpenChange={setTagPopoverOpen}>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" className="w-full justify-start">
-                    <Plus className="mr-2 h-4 w-4" />
-                    Add tags...
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[400px] p-0" align="start">
-                  <Command>
-                    <CommandInput 
-                      placeholder="Search tags or create new..."
-                      value={newTagName}
-                      onValueChange={setNewTagName}
-                    />
-                    <CommandEmpty>
-                      {newTagName.trim() ? (
-                        <div className="p-2">
-                          <Button
-                            variant="ghost"
-                            className="w-full justify-start"
-                            onClick={handleCreateNewTag}
-                          >
-                            <Plus className="mr-2 h-4 w-4" />
-                            Create "{newTagName.trim()}"
-                          </Button>
-                        </div>
-                      ) : (
-                        <p className="text-center text-sm text-muted-foreground py-4">
-                          {isLoadingTags ? 'Loading tags...' : 'No tags found'}
-                        </p>
-                      )}
-                    </CommandEmpty>
-                    {!isLoadingTags && availableTags.length > 0 && (
-                      <>
-                        <CommandGroup heading="Available Tags">
-                          {availableTags
-                            .filter(tag => 
-                              !selectedTags.includes(tag.name) &&
-                              (newTagName === '' || tag.name.toLowerCase().includes(newTagName.toLowerCase()))
-                            )
-                            .map(tag => (
-                            <CommandItem
-                              key={tag.id}
-                              onSelect={() => handleTagSelect(tag.name)}
-                              className="flex items-center justify-between"
-                            >
-                              <div className="flex items-center gap-2">
-                                <div 
-                                  className="w-3 h-3 rounded-full border" 
-                                  style={{ backgroundColor: tag.color }}
-                                />
-                                <span>{tag.name}</span>
-                                <div className="flex items-center gap-1">
-                                  <Badge variant="outline" className="text-xs">
-                                    {tag.category}
-                                  </Badge>
-                                  {tag.count > 0 && (
-                                    <Badge variant="secondary" className="text-xs">
-                                      {tag.count}
-                                    </Badge>
-                                  )}
-                                </div>
-                              </div>
-                              <Check className="h-4 w-4 opacity-0" />
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                        {newTagName.trim() && !availableTags.some(tag => 
-                          tag.name.toLowerCase() === newTagName.toLowerCase()
-                        ) && (
-                          <>
-                            <CommandSeparator />
-                            <CommandGroup>
-                              <CommandItem onSelect={handleCreateNewTag}>
-                                <Plus className="mr-2 h-4 w-4" />
-                                Create "{newTagName.trim()}"
-                              </CommandItem>
-                            </CommandGroup>
-                          </>
-                        )}
-                      </>
-                    )}
-                  </Command>
-                </PopoverContent>
-              </Popover>
+              <BulkTagSelector
+                open={tagPopoverOpen}
+                onOpenChange={setTagPopoverOpen}
+                newTagName={newTagName}
+                onNameChange={setNewTagName}
+                selectedTags={selectedTags}
+                availableTags={availableTags}
+                isLoading={isLoadingTags}
+                onSelect={handleTagSelect}
+                onCreate={handleCreateNewTag}
+              />
             </div>
           </div>
 

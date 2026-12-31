@@ -20,6 +20,12 @@ describe('canDispatch', () => {
     assert.deepEqual(canDispatch(base), { ok: true })
   })
 
+  it('never sends a digital-file purchase to a print vendor', () => {
+    const guard = canDispatch({ ...base, mail_class: 'print_only' })
+    assert.equal(guard.ok, false)
+    if (!guard.ok) assert.match(guard.reason, /Digital-file/)
+  })
+
   it('refuses to dispatch unpaid work', () => {
     assert.equal(canDispatch({ ...base, payment_status: 'authorized' }).ok, false)
     assert.equal(canDispatch({ ...base, payment_status: null }).ok, false)

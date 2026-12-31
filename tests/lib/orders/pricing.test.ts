@@ -75,4 +75,16 @@ describe('calculatePricing', () => {
     // shipping = 1500 + 2×100 = 1700 cents = $17.00
     assert.equal(result.shipping, 17.00)
   })
+
+  it('keeps postage and volume boundaries in integer cents', () => {
+    for (const quantity of [199, 200, 499, 500, 999, 1000, 2499, 2500, 4999, 5000]) {
+      const result = calculatePricing({
+        serviceLevel: 'full_service', mailPieceFormat: 'postcard_4x6',
+        includePostage: true, postageType: 'standard',
+      }, quantity)
+      const discount = quantity >= 5000 ? 0.1 : quantity >= 2500 ? 0.07 : quantity >= 1000 ? 0.05 : quantity >= 500 ? 0.03 : 0
+      const expected = 45 * quantity + (quantity < 200 ? 73 : 25) * quantity - Math.floor(45 * quantity * discount)
+      assert.equal(Math.round(result.total * 100), expected, `quantity ${quantity}`)
+    }
+  })
 })

@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withAuth } from '@/lib/auth/middleware'
 import { createClient } from '@/utils/supabase/service'
+import { createCheckoutQuote } from '@/lib/orders/checkout-quote'
+import { assertDisplayedTotal, stateObject } from '@/lib/orders/checkout-input'
+import { CheckoutError } from '@/lib/orders/checkout-errors'
 import Stripe from 'stripe'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -9,20 +12,8 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
 })
 
 const PaymentIntentSchema = z.object({
-  orderState: z.object({
-    accuzipValidation: z.object({
-      deliverableRecords: z.number()
-    }).optional(),
-    mailingOptions: z.object({
-      serviceLevel: z.string(),
-      mailPieceFormat: z.string().optional(),
-      paperStock: z.string().optional(),
-      finish: z.string().optional(),
-      postageType: z.string().optional(),
-      includePostage: z.boolean().optional()
-    }).optional()
-  }),
-  amount: z.number().optional()
+  orderState: z.record(z.unknown()),
+  amount: z.number().finite().positive().optional(),
 })
 
 export const POST = withAuth(async (req: NextRequest, { userId }) => {
@@ -32,42 +23,19 @@ export const POST = withAuth(async (req: NextRequest, { userId }) => {
     
     const supabase = createClient()
     
-    // Calculate total amount if not provided
-    let totalAmount = amount
-    
-    if (!totalAmount && orderState.mailingOptions && orderState.accuzipValidation) {
-      // Call pricing calculation
-      const pricingResponse = await fetch(`${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/api/orders/calculate-pricing`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': req.headers.get('Authorization') || ''
-        },
-        body: JSON.stringify({
-          mailingOptions: orderState.mailingOptions,
-          recordCount: orderState.accuzipValidation.deliverableRecords
-        })
-      })
-      
-      if (pricingResponse.ok) {
-        const pricing = await pricingResponse.json()
-        totalAmount = pricing.total
-      }
-    }
-    
-    if (!totalAmount || totalAmount <= 0) {
-      return NextResponse.json(
-        { error: 'Invalid order amount' },
-        { status: 400 }
-      )
-    }
+    const quote = await createCheckoutQuote(supabase, userId, orderState)
+    const { snapshot } = quote
+    assertDisplayedTotal(amount ?? stateObject(orderState.pricing).totalPrice, snapshot.amountCents)
+    if (snapshot.amountCents < 50) throw new CheckoutError(400, 'The order is below the minimum card payment.')
     
     // Get or create Stripe customer
-    const { data: userProfile } = await supabase
+    const { data: userProfile, error: profileError } = await supabase
       .from('user_profiles')
       .select('stripe_customer_id')
       .eq('user_id', userId)
       .single()
+
+    if (profileError || !userProfile) throw new CheckoutError(503, 'The payment account could not be loaded.')
 
     let customerId = userProfile?.stripe_customer_id
 
@@ -82,15 +50,16 @@ export const POST = withAuth(async (req: NextRequest, { userId }) => {
       customerId = customer.id
       
       // Save customer ID to profile
-      await supabase
+      const { error: customerError } = await supabase
         .from('user_profiles')
         .update({ stripe_customer_id: customerId })
         .eq('user_id', userId)
+      if (customerError) throw new CheckoutError(503, 'The payment account could not be saved.')
     }
     
     // Create payment intent with manual capture
     const paymentIntent = await stripe.paymentIntents.create({
-      amount: Math.round(totalAmount * 100), // Convert to cents
+      amount: snapshot.amountCents,
       currency: 'usd',
       customer: customerId,
       capture_method: 'manual', // This is key for authorization-only
@@ -98,10 +67,12 @@ export const POST = withAuth(async (req: NextRequest, { userId }) => {
       metadata: {
         user_id: userId,
         order_type: 'direct_mail',
-        service_level: orderState.mailingOptions?.serviceLevel || 'unknown',
-        record_count: orderState.accuzipValidation?.deliverableRecords?.toString() || '0'
+        service_level: snapshot.mailingOptions.serviceLevel,
+        record_count: String(snapshot.recordCount),
+        checkout_version: '1',
+        checkout_digest: snapshot.digest,
       },
-      description: `Direct Mail Order - ${orderState.mailingOptions?.serviceLevel?.replace('_', ' ')} service`
+      description: `Direct Mail Order - ${snapshot.mailingOptions.serviceLevel.replaceAll('_', ' ')} service`
     })
     
     // Inline-payment model: the PaymentIntent's authoritative state lives in
@@ -113,29 +84,31 @@ export const POST = withAuth(async (req: NextRequest, { userId }) => {
     return NextResponse.json({
       paymentIntentId: paymentIntent.id,
       clientSecret: paymentIntent.client_secret,
-      amount: totalAmount,
+      amount: snapshot.amountCents / 100,
       customerId
     })
     
   } catch (error) {
-    console.error('Payment intent creation error:', error)
-    
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: 'Invalid request data', details: error.errors },
+        { error: 'Invalid request data' },
         { status: 400 }
       )
+    }
+    if (error instanceof CheckoutError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
     }
     
     if (error instanceof Stripe.errors.StripeError) {
       return NextResponse.json(
-        { error: `Stripe error: ${error.message}` },
+        { error: 'The payment provider could not prepare this payment. Try again.' },
         { status: 400 }
       )
     }
     
+    console.error('Checkout payment intent creation failed')
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Payment intent creation failed' },
+      { error: 'Payment intent creation failed' },
       { status: 500 }
     )
   }

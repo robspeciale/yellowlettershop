@@ -1,5 +1,6 @@
 import 'server-only'
 import { createServiceClient } from '@/utils/supabase/service'
+import { readCheckoutSnapshot } from '@/lib/orders/checkout-snapshot'
 
 /**
  * Recipient loading for vendor dispatch.
@@ -19,8 +20,11 @@ interface ListDataLike {
 
 /** Only the order fields recipient loading needs. */
 export interface RecipientSourceOrder {
-  metadata?: { order_state?: Record<string, unknown> } | null
+  metadata?: { checkout?: unknown; order_state?: Record<string, unknown> } | null
   created_by?: string | null
+  checkout_version?: number | null
+  record_count?: number | null
+  total_cost?: number | null
 }
 
 /** Wizard state stores list selection under two generations of shape. */
@@ -65,11 +69,10 @@ function normalizeRecipient(row: RecipientRow): Record<string, unknown> {
 }
 
 /**
- * The list id arrives from `orders.metadata.order_state`, which is whatever the
- * client posted to /api/orders/submit — that route validates the Stripe intent
- * but accepts the wizard blob as-is. Dispatch then reads recipients with the
- * service role, which bypasses RLS, so without this check any customer could
- * name another tenant's list and have its PII exported to our print vendor.
+ * Legacy list ids came from browser-supplied `orders.metadata.order_state`.
+ * Legacy dispatch reads recipients with the service role, which bypasses RLS,
+ * so this check prevents export of another tenant's list to our print vendor.
+ * New checkout versions use the protected snapshot instead of this path.
  *
  * Mirrors the gate in app/api/accuzip/upload/route.ts. The principal is the
  * order's owner, never the actor: an admin re-dispatching must not lend their
@@ -117,6 +120,11 @@ export async function loadRecipients(
   supabase: ServiceClient,
   order: RecipientSourceOrder
 ): Promise<Record<string, unknown>[]> {
+  const snapshot = readCheckoutSnapshot(order)
+  if (snapshot) return snapshot.recipients
+
+  // Historic orders retain their existing path; new orders never re-read a
+  // mutable mailing list after payment or trust a browser-provided snapshot.
   const listData = resolveListData(order)
 
   if (listData.selectedListId) {

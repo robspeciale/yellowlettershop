@@ -7,7 +7,7 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Component, useEffect, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
 
@@ -18,30 +18,35 @@ interface AuthenticatedRedirectProps {
   showLoading?: boolean;
 }
 
-export function AuthenticatedRedirect({ 
+class RedirectBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error) {
+    console.warn('Auth redirect error:', error);
+  }
+
+  render() {
+    return this.state.hasError ? null : this.props.children;
+  }
+}
+
+export function AuthenticatedRedirect(props: AuthenticatedRedirectProps) {
+  // Marketing previews can omit auth configuration or the Next router provider.
+  return <RedirectBoundary><RedirectWhenAuthenticated {...props} /></RedirectBoundary>;
+}
+
+function RedirectWhenAuthenticated({
   redirectTo = '/dashboard',
   showLoading = false 
 }: AuthenticatedRedirectProps) {
-  const [hasError, setHasError] = useState(false);
-  
-  let authState = null;
-  let router = null;
-  
-  try {
-    authState = useAuth();
-    router = useRouter();
-  } catch (error) {
-    // Handle auth errors gracefully
-    console.warn('Auth redirect error:', error);
-    setHasError(true);
-  }
+  const { isAuthenticated, isLoading } = useAuth();
+  const router = useRouter();
 
   useEffect(() => {
-    // Skip if there was an error or missing dependencies
-    if (hasError || !authState || !router) return;
-    
-    const { isAuthenticated, isLoading } = authState;
-    
     // Wait for auth state to be determined
     if (isLoading) return;
 
@@ -49,10 +54,10 @@ export function AuthenticatedRedirect({
     if (isAuthenticated) {
       router.replace(redirectTo); // Use replace instead of push to avoid back button issues
     }
-  }, [authState?.isAuthenticated, authState?.isLoading, router, redirectTo, hasError]);
+  }, [isAuthenticated, isLoading, router, redirectTo]);
 
   // Show loading indicator during redirect if requested
-  if (showLoading && authState?.isLoading) {
+  if (showLoading && isLoading) {
     return (
       <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-50 flex items-center justify-center">
         <div className="text-center">
@@ -63,16 +68,6 @@ export function AuthenticatedRedirect({
     );
   }
 
-  // Don't render anything during redirect (prevents flash)
-  if (authState?.isAuthenticated && !authState?.isLoading) {
-    return null;
-  }
-  
-  // Return null if there was an error to prevent crashes
-  if (hasError) {
-    return null;
-  }
-
-  // Continue rendering the page for unauthenticated users
+  // The surrounding page stays visible while auth resolves or navigation starts.
   return null;
 }

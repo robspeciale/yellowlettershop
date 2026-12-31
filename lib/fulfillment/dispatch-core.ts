@@ -7,6 +7,7 @@ export interface DispatchableOrder {
   payment_status: string | null
   stripe_payment_intent_id?: string | null
   record_count?: number | null
+  mail_class?: string | null
   proof_urls?: unknown
   metadata?: { order_state?: Record<string, unknown> } | null
 }
@@ -21,6 +22,9 @@ export type DispatchGuard = { ok: true } | { ok: false; reason: string }
  * captured. Never send work to a printer that hasn't been paid for.
  */
 export function canDispatch(order: DispatchableOrder): DispatchGuard {
+  if (order.mail_class === 'print_only') {
+    return { ok: false, reason: 'Digital-file orders must not be sent to a print vendor' }
+  }
   if (order.status !== 'processing') {
     return {
       ok: false,

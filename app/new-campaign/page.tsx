@@ -152,7 +152,7 @@ export default function NewCampaignPage() {
       <div className="mt-12 p-6 bg-muted/50 rounded-lg">
         <h2 className="text-xl font-semibold mb-3">Need Help Getting Started?</h2>
         <p className="text-muted-foreground mb-4">
-          Not sure which option to choose? Here's a quick guide:
+          Not sure which option to choose? Here&apos;s a quick guide:
         </p>
         <ul className="space-y-2 text-sm text-muted-foreground">
           <li>• <strong>Quick Start:</strong> Perfect if you already have a mailing list and design ready</li>

@@ -1,5 +1,6 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { CheckoutError } from './checkout-errors'
 import {
   DEFAULT_PRICING,
   type PricingConfig,
@@ -37,16 +38,16 @@ function applyRow(cfg: PricingConfig, row: PricingRow): void {
   const amt = row.unit_amount
   switch (row.category) {
     case 'mail_piece':
-      if (row.key in cfg.printing && typeof amt === 'number') cfg.printing[row.key as MailPieceFormat] = amt
+      if (Object.hasOwn(cfg.printing, row.key) && typeof amt === 'number') cfg.printing[row.key as MailPieceFormat] = amt
       break
     case 'paper_stock':
-      if (row.key in cfg.paperStock && typeof amt === 'number') cfg.paperStock[row.key as PaperStock] = amt
+      if (Object.hasOwn(cfg.paperStock, row.key) && typeof amt === 'number') cfg.paperStock[row.key as PaperStock] = amt
       break
     case 'finish':
-      if (row.key in cfg.finish && typeof amt === 'number') cfg.finish[row.key as Finish] = amt
+      if (Object.hasOwn(cfg.finish, row.key) && typeof amt === 'number') cfg.finish[row.key as Finish] = amt
       break
     case 'postage':
-      if (row.key in cfg.postage && typeof amt === 'number') cfg.postage[row.key as PostageType] = amt
+      if (Object.hasOwn(cfg.postage, row.key) && typeof amt === 'number') cfg.postage[row.key as PostageType] = amt
       break
     case 'shipping': {
       const perPiece = Number((row.metadata as { perPiece?: unknown })?.perPiece ?? 0)
@@ -71,22 +72,51 @@ function applyRow(cfg: PricingConfig, row: PricingRow): void {
   }
 }
 
+function assertPricingRow(row: PricingRow): void {
+  const cents = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+  if (['mail_piece', 'paper_stock', 'finish', 'postage', 'shipping'].includes(row.category) && !cents(row.unit_amount)) {
+    throw new Error('Invalid pricing rate')
+  }
+  if (row.category === 'shipping' && !cents(row.metadata?.perPiece ?? 0)) {
+    throw new Error('Invalid shipping rate')
+  }
+  if (row.category === 'volume_discount') {
+    if (!Array.isArray(row.tier_config) || !row.tier_config.length) throw new Error('Invalid discount tiers')
+    const quantities = new Set<number>()
+    for (const value of row.tier_config) {
+      const tier = value as { min?: unknown; price?: unknown } | null
+      if (!tier || !cents(tier.min) || Number(tier.min) < 1 ||
+          typeof tier.price !== 'number' || !Number.isFinite(tier.price) || tier.price < 0 || tier.price > 100 ||
+          quantities.has(Number(tier.min))) throw new Error('Invalid discount tier')
+      quantities.add(Number(tier.min))
+    }
+  }
+}
+
 /**
  * Build the live pricing config from the admin-managed pricing_config table,
- * overlaying active rows onto DEFAULT_PRICING. Any failure or missing row falls
- * back to the default, so pricing never breaks if the table is empty/unseeded.
+ * overlaying active rows onto the existing default rates. Estimates retain
+ * their fallback; checkout must fail closed on failed reads or invalid rates.
+ * A successful empty query still means the documented default rate schedule.
  */
-export async function loadPricingConfig(supabase: SupabaseClient): Promise<PricingConfig> {
+export async function loadPricingConfig(
+  supabase: SupabaseClient,
+  options: { strict?: boolean } = {},
+): Promise<PricingConfig> {
   try {
     const { data, error } = await supabase
       .from('pricing_config')
       .select('category, key, unit_amount, tier_config, metadata, is_active')
       .eq('is_active', true)
-    if (error || !data?.length) return DEFAULT_PRICING
+    if (error || !Array.isArray(data)) throw new Error('Pricing read failed')
     const cfg = cloneDefault()
-    for (const row of data as PricingRow[]) applyRow(cfg, row)
+    for (const row of data as PricingRow[]) {
+      if (options.strict) assertPricingRow(row)
+      applyRow(cfg, row)
+    }
     return cfg
   } catch {
+    if (options.strict) throw new CheckoutError(503, 'Current pricing is unavailable. Try again later.')
     return DEFAULT_PRICING
   }
 }

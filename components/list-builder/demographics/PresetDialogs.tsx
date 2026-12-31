@@ -93,7 +93,7 @@ export function PresetDialogs({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Preset</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete the preset "{deletePresetId}"?
+              Are you sure you want to delete the preset &quot;{deletePresetId}&quot;?
               This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>

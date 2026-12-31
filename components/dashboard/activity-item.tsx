@@ -2,9 +2,7 @@
 
 import type React from "react"
 
-type ActivityItemProps = {}
-
-const ActivityItem: React.FC<ActivityItemProps> = () => {
+const ActivityItem: React.FC = () => {
   // Placeholder variables to resolve the errors.  In a real scenario, these would be replaced with actual logic and data.
   const brevity = true
   const it = true

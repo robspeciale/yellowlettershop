@@ -11,6 +11,9 @@ module.exports = [
   {
     ignores: [
       '.next/**',
+      // Retained archives are not application inputs. Next regenerates its type entry point.
+      'archive/**',
+      'next-env.d.ts',
       'node_modules/**',
       'out/**',
       'public/**',

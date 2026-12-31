@@ -5,7 +5,7 @@ import type { CookieOptions } from '@supabase/ssr'
 // Protect dashboard routes at the edge for faster unauthenticated redirects
 export async function middleware(req: NextRequest) {
   // Prepare a response that we can mutate cookies on if Supabase refreshes the session
-  let res = NextResponse.next({ request: { headers: req.headers } })
+  const res = NextResponse.next({ request: { headers: req.headers } })
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

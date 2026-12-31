@@ -1,53 +1,57 @@
 import { describe, it } from 'mocha'
 import { strict as assert } from 'assert'
-import { buildOrderInsert, extractRecordCount, extractTotal } from '../../../lib/orders/order-insert'
+import { buildOrderInsert } from '../../../lib/orders/order-insert'
+import { checkoutProofState, readCheckoutSnapshot } from '../../../lib/orders/checkout-snapshot'
+import { CHECKOUT_USER, checkoutQuoteFixture } from '../../helpers/checkout-snapshot-fixture'
 
 const state = {
-  pricing: { totalPrice: 250 },
-  accuzipValidation: { deliverableRecords: 100 },
-  mailingOptions: { serviceLevel: 'full_service', postageType: 'first_class_forever' },
+  pricing: { totalPrice: 0.01 },
+  accuzipValidation: { deliverableRecords: 1 },
+  addressValidation: { deliverableRecords: 0 },
+  mailingOptions: { serviceLevel: 'print_only' },
+  listData: { manualRecords: [{ first_name: 'Untrusted' }], totalRecords: 1 },
+  dataAndMapping: { listData: { selectedListId: 'untrusted' } },
+  payment: { paymentIntentId: 'untrusted', amount: 0.01 },
 }
 
-describe('extractRecordCount / extractTotal', () => {
-  it('prefers deliverable validation count', () => {
-    assert.equal(extractRecordCount(state), 100)
-  })
-  it('falls back to list totals then manual length', () => {
-    assert.equal(extractRecordCount({ dataAndMapping: { listData: { totalRecords: 42 } } }), 42)
-    assert.equal(extractRecordCount({ listData: { manualRecords: [1, 2, 3] } }), 3)
-    assert.equal(extractRecordCount({}), 0)
-  })
-  it('reads pricing.totalPrice, default 0', () => {
-    assert.equal(extractTotal(state), 250)
-    assert.equal(extractTotal({}), 0)
-  })
-})
-
 describe('buildOrderInsert', () => {
-  it('maps wizard state + payment onto normalized columns', () => {
+  it('uses only the trusted quote for totals, quantity, payment, and recipient metadata', () => {
+    const quote = checkoutQuoteFixture()
     const ins = buildOrderInsert(
       state,
-      'user-1',
-      { paymentIntentId: 'pi_123', amountAuthorized: 250 },
-      '2026-06-13T00:00:00Z'
+      CHECKOUT_USER,
+      { paymentIntentId: 'pi_123', amountAuthorized: 2.36 },
+      '2026-08-30T00:00:00Z',
+      quote,
     )
-    assert.equal(ins.created_by, 'user-1')
+    assert.equal(ins.checkout_version, 1)
+    assert.equal(ins.created_by, CHECKOUT_USER)
     assert.equal(ins.status, 'submitted')
-    assert.equal(ins.record_count, 100)
-    assert.equal(ins.total_cost, 250)
-    assert.equal(ins.cost_per_piece, 2.5)
+    assert.equal(ins.record_count, 2)
+    assert.equal(ins.total_cost, 2.36)
+    assert.equal(ins.cost_per_piece, 1.18)
     assert.equal(ins.mail_class, 'full_service')
     assert.equal(ins.postage_type, 'first_class_forever')
     assert.equal(ins.stripe_payment_intent_id, 'pi_123')
-    assert.equal(ins.amount_authorized, 250)
+    assert.equal(ins.amount_authorized, 2.36)
     assert.equal(ins.payment_status, 'authorized')
-    assert.deepEqual(ins.metadata, { order_state: state })
+    assert.deepEqual(ins.metadata.checkout, quote.snapshot)
+    const saved = ins.metadata.order_state as Record<string, unknown>
+    assert.deepEqual(saved.pricing, quote.pricing)
+    assert.deepEqual(saved.payment, { paymentIntentId: 'pi_123', amount: 2.36, status: 'authorized' })
+    assert.deepEqual(saved.addressValidation, saved.accuzipValidation)
+    assert.deepEqual(saved.mailingOptions, quote.snapshot.mailingOptions)
+    assert.equal(JSON.stringify(saved).includes('Untrusted'), false)
+    assert.deepEqual(readCheckoutSnapshot(ins), quote.snapshot)
+    const proof = checkoutProofState(ins)
+    assert.deepEqual(proof.listData, { manualRecords: [quote.snapshot.recipients[0]], totalRecords: 2 })
   })
 
-  it('payment_status pending + null cost_per_piece when no payment / zero records', () => {
-    const ins = buildOrderInsert({}, 'u', { paymentIntentId: null, amountAuthorized: null }, 't')
-    assert.equal(ins.payment_status, 'pending')
-    assert.equal(ins.cost_per_piece, null)
-    assert.equal(ins.record_count, 0)
+  it('rejects a quote for another owner or an amount different from verified Stripe', () => {
+    const quote = checkoutQuoteFixture()
+    assert.throws(() => buildOrderInsert(state, 'other-user',
+      { paymentIntentId: 'pi_123', amountAuthorized: 2.36 }, 't', quote), /does not match/)
+    assert.throws(() => buildOrderInsert(state, CHECKOUT_USER,
+      { paymentIntentId: 'pi_123', amountAuthorized: 2.35 }, 't', quote), /does not match/)
   })
 })

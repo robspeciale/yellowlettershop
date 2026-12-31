@@ -31,11 +31,9 @@ import type {
 import { AuthService } from './auth-service';
 
 const AUTH_MODES: AuthMode[] = ['login', 'signup', 'forgot', 'reset', 'verify', 'change'];
-const isAuthMode = (value: any): value is AuthMode => AUTH_MODES.includes(value);
+const isAuthMode = (value: unknown): value is AuthMode => AUTH_MODES.some(mode => mode === value);
 
-interface AuthFlowModalControllerProps {}
-
-export function AuthFlowModalController({}: AuthFlowModalControllerProps) {
+export function AuthFlowModalController() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -216,7 +214,7 @@ export function AuthFlowModalController({}: AuthFlowModalControllerProps) {
     });
 
     return () => subscription.unsubscribe();
-  }, [router, pathname, redirectedFrom, isOpen]);
+  }, [authService, router, pathname, redirectedFrom, isOpen]);
 
   // Render form based on mode
   const renderForm = () => {

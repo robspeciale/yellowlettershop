@@ -161,7 +161,7 @@ export function VersionHistoryPanel({
           </Button>
         </div>
         <p className="text-sm text-muted-foreground">
-          Version history for "{mailingListName}"
+          Version history for &quot;{mailingListName}&quot;
         </p>
       </CardHeader>
       <CardContent>

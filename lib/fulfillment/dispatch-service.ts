@@ -32,7 +32,7 @@ const VENDOR_LINK_TTL_SECONDS = 60 * 60 * 24 * 7 // 7 days
 
 const ORDER_COLUMNS =
   'id, status, payment_status, stripe_payment_intent_id, record_count, proof_urls, ' +
-  'metadata, mail_class, postage_type, created_by'
+  'metadata, mail_class, postage_type, created_by, checkout_version, total_cost'
 
 export interface DispatchResult {
   dispatchId: string
@@ -42,6 +42,8 @@ export interface DispatchResult {
 }
 
 interface OrderRow extends DispatchableOrder {
+  checkout_version?: number | null
+  total_cost?: number | null
   mail_class?: string | null
   postage_type?: string | null
   created_by?: string | null

@@ -79,7 +79,7 @@ const PredictiveFilters = dynamic<{
   { ssr: false }
 );
 
-const OptionsFilters = dynamic<{}>(
+const OptionsFilters = dynamic(
   () =>
     import('@/components/list-builder/options-filters').then(
       (m) => m.OptionsFilters

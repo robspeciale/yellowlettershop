@@ -220,6 +220,14 @@ npx mocha tests/specific.test.tsx  # Run specific test
 - **API rate limiting** and CORS protection
 - **Audit logging** for compliance
 
+### Checkout Integrity
+
+- Final checkout prices come from `lib/orders/checkout-quote.ts`, not browser amounts or counts.
+- New orders use protected validation evidence and a fixed recipient snapshot in `orders.metadata.checkout`.
+- Keep migration `20260830000000_checkout_integrity.sql` before checkout code in any approved release.
+- Do not trust legacy validation jobs or restore client writes as a recovery step.
+- See `docs/checkout-integrity.md` for local checks, billing constraints, and release limits.
+
 ### Performance Optimizations
 - **Code splitting** with Next.js dynamic imports
 - **Image optimization** with Next.js Image component

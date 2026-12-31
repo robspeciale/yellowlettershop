@@ -28,15 +28,14 @@ export const AdvancedSearch = ({
   onCriteriaChange,
   availableTags,
   availableLists = [],
-  isOpen = true,
   onClose,
 }: AdvancedSearchProps) => {
+  const { expandedSections, toggleSection, getNextId, getActiveFiltersCount } = useAdvancedSearchState();
+
   // Guard against rendering with incomplete criteria to prevent runtime errors
   if (!criteria) {
     return null; // Or a loading indicator
   }
-
-  const { expandedSections, toggleSection, getNextId, getActiveFiltersCount } = useAdvancedSearchState();
 
   // Calculate active filters count
   const activeFiltersCount = getActiveFiltersCount(criteria);

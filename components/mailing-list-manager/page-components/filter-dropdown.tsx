@@ -238,7 +238,7 @@ export const FilterDropdown = ({
             onClick={() => onQuickAction('this-month-active')}
           >
             <TrendingUp className="h-3 w-3 mr-2" />
-            This Month's Active Lists
+            This Month&apos;s Active Lists
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>

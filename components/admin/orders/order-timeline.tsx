@@ -63,7 +63,7 @@ export function OrderTimeline({ entries, orderCreatedAt, orderStatus }: OrderTim
                 )}
                 {Boolean(newVal?.notes) && (
                   <p className="text-xs text-muted-foreground mt-0.5 italic">
-                    "{String(newVal?.notes)}"
+                    &quot;{String(newVal?.notes)}&quot;
                   </p>
                 )}
                 {Boolean(newVal?.paymentIntentId) && (

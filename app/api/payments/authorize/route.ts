@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withAuth } from '@/lib/auth/middleware'
+import { createClient } from '@/utils/supabase/service'
+import { createCheckoutQuote } from '@/lib/orders/checkout-quote'
+import { assertCheckoutPayment } from '@/lib/orders/checkout-payment'
+import { CheckoutError } from '@/lib/orders/checkout-errors'
 import Stripe from 'stripe'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2025-08-27.basil' })
 
 const AuthorizePaymentSchema = z.object({
-  paymentIntentId: z.string(),
-  paymentMethodId: z.string(),
-  orderState: z.any(),
+  paymentIntentId: z.string().min(1).max(255),
+  paymentMethodId: z.string().min(1).max(255),
+  orderState: z.record(z.unknown()),
 })
 
 /**
@@ -20,7 +24,8 @@ const AuthorizePaymentSchema = z.object({
  */
 export const POST = withAuth(async (req: NextRequest, { userId }) => {
   try {
-    const { paymentIntentId, paymentMethodId } = AuthorizePaymentSchema.parse(await req.json())
+    const { paymentIntentId, paymentMethodId, orderState } = AuthorizePaymentSchema.parse(await req.json())
+    const quote = await createCheckoutQuote(createClient(), userId, orderState)
 
     // Verify the PI belongs to this user (metadata set at creation).
     let intent: Stripe.PaymentIntent
@@ -34,6 +39,8 @@ export const POST = withAuth(async (req: NextRequest, { userId }) => {
     if (intent.metadata?.user_id !== userId) {
       return NextResponse.json({ error: 'Payment does not belong to this account' }, { status: 403 })
     }
+    // Recheck the exact records, options, and rates before placing a card hold.
+    assertCheckoutPayment(intent, quote.snapshot, false)
 
     // Attach the payment method to the PI's customer (idempotent).
     if (intent.customer && typeof intent.customer === 'string') {
@@ -74,12 +81,13 @@ export const POST = withAuth(async (req: NextRequest, { userId }) => {
     )
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: 'Invalid request data', details: error.errors }, { status: 400 })
+      return NextResponse.json({ error: 'Invalid request data' }, { status: 400 })
     }
+    if (error instanceof CheckoutError) return NextResponse.json({ error: error.message }, { status: error.status })
     if (error instanceof Stripe.errors.StripeError) {
-      return NextResponse.json({ error: `Stripe error: ${error.message}` }, { status: 400 })
+      return NextResponse.json({ error: 'The payment provider could not authorize this payment.' }, { status: 400 })
     }
-    console.error('Payment authorization error:', error)
+    console.error('Checkout payment authorization failed')
     return NextResponse.json({ error: 'Payment authorization failed' }, { status: 500 })
   }
 })
