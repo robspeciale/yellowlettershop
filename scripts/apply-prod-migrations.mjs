@@ -42,6 +42,17 @@ async function runSql(query) {
   return text ? JSON.parse(text) : []
 }
 
+// Applied to production on 2026-08-02/03 through the Supabase MCP, which records its own
+// timestamp instead of the file's. File version -> version in the production ledger.
+// Without this map the runner sees them as pending and would run them a second time.
+// Do not "fix" this by inserting the file versions into the ledger.
+const RECORDED_AS = new Map([
+  ['20260801000000', '20260802231511'], // orders_refund_columns
+  ['20260801010000', '20260802231556'], // order_dispatches
+  ['20260801020000', '20260802231636'], // dispatch_uniqueness_and_payment_status
+  ['20260803000000', '20260803192236'] // vendor_status_callbacks
+])
+
 const versionOf = f => (f.match(/^(\d+)_/) || [])[1] || null
 const nameOf = f => f.replace(/^\d+_/, '').replace(/\.sql$/, '')
 
@@ -63,7 +74,8 @@ async function main() {
   const applied = new Set(appliedRows.map(r => r.version))
 
   const files = (await readdir(migDir)).filter(f => f.endsWith('.sql') && versionOf(f)).sort()
-  const pending = files.filter(f => !applied.has(versionOf(f)))
+  const isApplied = version => applied.has(version) || applied.has(RECORDED_AS.get(version))
+  const pending = files.filter(f => !isApplied(versionOf(f)))
 
   if (pending.length === 0) {
     console.log('No pending migrations. Production is up to date.')
