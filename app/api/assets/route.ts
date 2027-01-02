@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/utils/supabase/server'
 import { v4 as uuidv4 } from 'uuid'
+import { z } from 'zod'
 import { createServiceClient } from '@/utils/supabase/service'
 import { generateSafeFilename, validateFilename } from '@/lib/utils/filename'
+import { isOwnAssetPath, safeFileExtension } from '@/lib/assets/asset-path'
 import { isMissingUserAssetsTable, listStorageImageAssets, storageAssetId, withSignedAssetUrl } from '@/lib/assets/storage-fallback'
 
 export async function GET(request: NextRequest) {
@@ -134,9 +136,28 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // The insert below uses the service role, so check the team here with the user's session.
+    const teamId = (formData.get('teamId') as string) || null
+    if (teamId) {
+      if (!z.string().uuid().safeParse(teamId).success) {
+        return NextResponse.json({ error: 'Invalid team ID' }, { status: 400 })
+      }
+      const { data: membership, error: membershipError } = await supabase
+        .from('team_members')
+        .select('id')
+        .eq('team_id', teamId)
+        .eq('user_id', user.id)
+        .eq('status', 'active')
+        .maybeSingle()
+      if (membershipError) throw membershipError
+      if (!membership) {
+        return NextResponse.json({ error: 'You are not a member of this team' }, { status: 403 })
+      }
+    }
+
     const fileId = uuidv4()
     const fileName = ((formData.get('name') as string) || file.name || 'untitled').trim()
-    const fileExtension = file.name?.split('.').pop() || 'bin'
+    const fileExtension = safeFileExtension(file.name)
     const filePath = `${user.id}/${fileId}.${fileExtension}`
     const fileType = getCategoryFromMimeType(file.type)
 
@@ -263,7 +284,7 @@ export async function POST(request: NextRequest) {
     const assetData = {
       id: fileId,
       user_id: user.id,
-      team_id: formData.get('teamId') as string || null,
+      team_id: teamId,
       uploaded_by: user.id,
       filename: fileName,
       original_filename: file.name || fileName,
@@ -398,6 +419,9 @@ export async function PATCH(request: NextRequest) {
         
         // Always attempt to rename the file in storage if the names are different
         if (sanitizedFilename !== currentFileNameInPath) {
+          if (!isOwnAssetPath(currentAsset.file_path, user.id)) {
+            return NextResponse.json({ error: 'Failed to rename file' }, { status: 400 })
+          }
           // Generate new file path
           const pathParts = currentAsset.file_path.split('/')
           pathParts[pathParts.length - 1] = sanitizedFilename
@@ -521,14 +545,19 @@ export async function DELETE(request: NextRequest) {
       )
     }
 
-    // Delete file from storage
-    const { error: storageError } = await supabase.storage
-      .from('assets')
-      .remove([asset.file_path])
+    // Delete file from storage. Files uploaded through this API have no storage owner, so
+    // the user's own client cannot remove them. Ownership is checked above and by the path.
+    if (isOwnAssetPath(asset.file_path, user.id)) {
+      const { error: storageError } = await createServiceClient().storage
+        .from('assets')
+        .remove([asset.file_path])
 
-    if (storageError) {
-      console.error('Storage deletion error:', storageError)
-      // Continue with database deletion even if storage fails
+      if (storageError) {
+        console.error('Storage deletion error:', storageError)
+        // Continue with database deletion even if storage fails
+      }
+    } else {
+      console.error('Storage deletion skipped, unexpected path for asset:', asset.id)
     }
 
     // Delete database record
