@@ -44,7 +44,8 @@ export function generateSafeFilename(originalFilename: string, newDisplayName: s
   
   // Combine sanitized name with the original extension. The extension comes from a name
   // that the user typed, so remove characters that are not safe in a storage path.
-  const sanitizedFilename = sanitizedBaseName + extension.replace(/[^.a-z0-9]/gi, '')
+  // Storage paths with consecutive dots are refused, so join them.
+  const sanitizedFilename = (sanitizedBaseName + extension.replace(/[^.a-z0-9]/gi, '')).replace(/\.{2,}/g, '.')
   
   // Create a clean display name (preserve user's formatting but clean)
   const displayName = newDisplayName.trim() + extension

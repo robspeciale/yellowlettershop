@@ -61,4 +61,11 @@ describe('generateSafeFilename', () => {
     const { sanitizedFilename } = generateSafeFilename('old.x/%2e%2e/name', 'New Name')
     assert.equal(sanitizedFilename, 'new-name.x2e2ename')
   })
+  it('gives a plain path for names with consecutive or trailing dots', () => {
+    for (const name of ['summer..trip', 'trip.', 'a...b..']) {
+      const { sanitizedFilename } = generateSafeFilename('old.png', name)
+      assert.equal(isOwnAssetPath(`${ALICE}/${sanitizedFilename}`, ALICE), true, sanitizedFilename)
+    }
+    assert.equal(generateSafeFilename('old.png', 'summer..trip').sanitizedFilename, 'summer.trip.png')
+  })
 })
