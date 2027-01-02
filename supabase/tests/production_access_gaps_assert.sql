@@ -20,6 +20,9 @@ insert into storage.objects(bucket_id, name)
   union all select 'assets', 'assets/' || alice || '/nested.png' from ids;
 insert into public.user_assets(user_id, uploaded_by, filename, original_filename, file_type, mime_type, file_size, file_path, file_url, is_public)
   select alice, alice, 'shared.png', 'shared.png', 'image', 'image/png', 1, alice || '/shared.png', 'x', true from ids;
+-- Clients can no longer create this record. It checks that the storage policy holds by itself.
+insert into public.user_assets(user_id, uploaded_by, filename, original_filename, file_type, mime_type, file_size, file_path, file_url, is_public)
+  select bob, bob, 'x', 'x', 'image', 'image/png', 1, alice || '/private.png', 'x', false from ids;
 
 -- Runs a statement as the current role. Fails unless it is refused for the expected reason.
 create function pg_temp.refused(label text, stmt text, expected text) returns void language plpgsql as $$
@@ -78,8 +81,6 @@ select pg_temp.refused('bob uploads into the folder of alice',
 select pg_temp.refused('bob moves a file into the folder of alice',
   format('update storage.objects set name = %L where name = %L', alice || '/evil.png', bob || '/avatar_1.png'),
   '%row-level security%') from ids;
-insert into public.user_assets(user_id, uploaded_by, filename, original_filename, file_type, mime_type, file_size, file_path, file_url, is_public)
-  select bob, bob, 'x', 'x', 'image', 'image/png', 1, alice || '/private.png', 'x', false from ids;
 select pg_temp.same('a path claimed by bob stays hidden',
   (select count(*) from storage.objects o, ids where o.name = ids.alice || '/private.png'), 0);
 reset role;
