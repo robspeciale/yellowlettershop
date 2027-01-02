@@ -1,4 +1,4 @@
--- Assertions for *_tighten_asset_and_team_access.sql.
+-- Assertions for *_tighten_asset_and_team_access.sql and *_asset_records_server_writes_only.sql.
 -- Runs in one transaction and rolls back, so it leaves no data.
 begin;
 
@@ -79,8 +79,15 @@ select pg_temp.refused('bob changes the team of an asset',
   format('update public.user_assets set team_id = null where id = %L', bob_asset), 'permission denied%') from ids;
 select pg_temp.refused('bob changes the file link',
   format('update public.user_assets set file_url = ''y'' where id = %L', bob_asset), 'permission denied%') from ids;
-select pg_temp.same('bob still edits the details of his asset', pg_temp.changed(format(
-  'update public.user_assets set filename = ''new.png'', file_type = ''image'', is_public = true, metadata = ''{"tags":["a"]}'' where id = %L', bob_asset)), 1) from ids;
+select pg_temp.refused('bob makes an asset public directly',
+  format('update public.user_assets set is_public = true where id = %L', bob_asset), 'permission denied%') from ids;
+select pg_temp.refused('bob inserts a record directly', pg_temp.new_asset(bob, bob || '/c.png'), 'permission denied%') from ids;
+select pg_temp.same('bob still reads his record', (select count(*) from public.user_assets a, ids where a.id = ids.bob_asset), 1);
+reset role;
+
+-- The insert policy must hold even if the grant comes back.
+grant insert on public.user_assets to authenticated;
+set local role authenticated;
 select pg_temp.refused('bob registers a file of alice', pg_temp.new_asset(bob, alice || '/private.png'), '%row-level security%') from ids;
 select pg_temp.refused('bob registers a nested file of alice', pg_temp.new_asset(bob, 'assets/' || alice || '/p.png'), '%row-level security%') from ids;
 select pg_temp.refused('bob creates a record owned by alice', pg_temp.new_asset(alice, alice || '/p.png'), '%row-level security%') from ids;
@@ -91,6 +98,9 @@ select pg_temp.same('bob attaches a record to his team', pg_temp.changed(pg_temp
 select pg_temp.same('bob registers a file in his folder', pg_temp.changed(pg_temp.new_asset(bob, bob || '/c.png')), 1) from ids;
 select pg_temp.same('bob registers a file in his nested folder', pg_temp.changed(pg_temp.new_asset(bob, 'assets/' || bob || '/d.png')), 1) from ids;
 select pg_temp.same('bob deletes his record', pg_temp.changed(format('delete from public.user_assets where file_path = %L', bob || '/c.png')), 1) from ids;
+reset role;
+revoke insert on public.user_assets from authenticated;
+set local role authenticated;
 
 select pg_temp.refused('bob raises his seat limit', format('update public.teams set max_seats = 999 where id = %L', team), 'permission denied%') from ids;
 select pg_temp.refused('bob changes his plan', format('update public.teams set plan = ''enterprise'' where id = %L', team), 'permission denied%') from ids;
